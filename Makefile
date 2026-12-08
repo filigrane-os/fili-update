@@ -55,6 +55,8 @@ uninstall:
 	rm -f $(DESTDIR)$(DATADIR)/polkit-1/actions/org.filigrane.update.policy
 	rm -f $(DESTDIR)$(DATADIR)/applications/fili-update.desktop $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/fili-update.svg
 	rm -f $(DESTDIR)$(DATADIR)/filigrane/shell/ctl/fili-update.json $(DESTDIR)$(DATADIR)/filigrane/shell/appmenu/fili-update.json $(DESTDIR)$(DATADIR)/filigrane/shell/lia/fili-update.md
+	for f in module.toml UpdatesModule.qml UpdatesPanel.qml i18n/fr.json; do rm -f $(DESTDIR)$(DATADIR)/filigrane/shell/fili-bar/updates/$$f; done
+	-rmdir $(DESTDIR)$(DATADIR)/filigrane/shell/fili-bar/updates/i18n $(DESTDIR)$(DATADIR)/filigrane/shell/fili-bar/updates
 	for f in LICENSE licenses/*; do rm -f $(DESTDIR)$(DATADIR)/licenses/fili-update/$$(basename $$f); done
 	-rmdir $(DESTDIR)$(DATADIR)/licenses/fili-update
 

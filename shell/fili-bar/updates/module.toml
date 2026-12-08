@@ -1,0 +1,6 @@
+# fili-bar module manifest (see docs/bar.md)
+title = "Arrivage"
+description = "Pending updates and what is new (fili-update)"
+side = "right"
+order = 11
+group = "system"

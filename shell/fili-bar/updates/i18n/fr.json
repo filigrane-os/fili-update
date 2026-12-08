@@ -1,0 +1,17 @@
+{
+ "%1 MB": "%1 Mo",
+ "%1 updates available": "%1 mises à jour disponibles",
+ "1 update available": "1 mise à jour disponible",
+ "A restart will be needed": "Un redémarrage sera nécessaire",
+ "AI AGENTS": "AGENTS IA",
+ "Cannot be updated as it is: %1": "Impossible à mettre à jour en l'état : %1",
+ "Check now": "Vérifier maintenant",
+ "Looking for updates…": "Recherche des mises à jour…",
+ "Open Arrivage": "Ouvrir Arrivage",
+ "PACKAGES": "PAQUETS",
+ "RESTRICTED PACKAGES": "PAQUETS RESTREINTS",
+ "The system is up to date": "Le système est à jour",
+ "and %1 more": "et %1 de plus",
+ "click: what is new · right click: menu": "clic : nouveautés · clic droit : menu",
+ "held": "retenu"
+}

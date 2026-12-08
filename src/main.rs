@@ -95,7 +95,15 @@ fn install(yes: bool, progress: bool) -> bool {
         return true;
     }
     let tool = home().join(".local/bin/fili-restricted");
-    apply::apply(&report, &apply::Context { clone: distribution(&tool), restricted_tool: tool, progress })
+    let done = apply::apply(&report, &apply::Context { clone: distribution(&tool), restricted_tool: tool, progress });
+    // The bar counts again; nothing to do on a session without the fili-shell
+    let shell = home().join(".local/bin/fili-shell");
+    let _ = std::process::Command::new(shell)
+        .args(["bar", "refresh", "16"])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+    done
 }
 
 fn confirmed() -> bool {
