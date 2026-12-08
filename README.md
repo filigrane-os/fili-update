@@ -3,7 +3,11 @@
 The updates of [Filigrane](https://github.com/filigrane-os/filigrane): Void and Filigrane packages, restricted
 packages, the distribution itself and the AI agents, in one list.
 
-Only the command line exists for now:
+`fili-update` (or `arrivage`) opens the window: the pending updates by source, "Update All" (after a confirmation),
+the progress, the output of the installation (Ctrl+L), and what is left to do afterwards (restart, `bootstrap.sh`).
+A running installation cannot be closed. `make dev run` builds and opens it from the sources.
+
+The same from a terminal:
 
     fili-update check             from what is already known on this machine (the package indexes of the last sync)
     fili-update check --refresh   asks the network, without root and without writing the system indexes

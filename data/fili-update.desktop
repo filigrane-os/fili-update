@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Arrivage
+GenericName=Software updates
+GenericName[fr]=Mises à jour
+Comment=The updates of this computer, by source
+Comment[fr]=Les mises à jour de cet ordinateur, par source
+Exec=fili-update
+Icon=fili-update
+Keywords=update;upgrade;xbps;packages;arrivage;mise à jour;paquets;logiciels;
+Categories=System;Settings;
+Terminal=false
+StartupWMClass=fili-update

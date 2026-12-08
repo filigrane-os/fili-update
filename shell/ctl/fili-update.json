@@ -1,0 +1,99 @@
+{
+  "v": 1,
+  "app_id": "fili-update",
+  "name": "Arrivage",
+  "program": "fili-update",
+  "ctl": "fili-update ctl --pid %pid",
+  "commands": [
+    {
+      "verb": "action",
+      "args": "NAME [ARG]",
+      "summary": "Run a command of the window (the same names as its menu)",
+      "reads": false
+    },
+    {
+      "verb": "state",
+      "summary": "JSON of the state of the window",
+      "reads": true
+    },
+    {
+      "verb": "actions",
+      "summary": "JSON list of the action names",
+      "reads": true
+    }
+  ],
+  "actions": [
+    {
+      "name": "about",
+      "label": "About Arrivage"
+    },
+    {
+      "name": "refresh",
+      "label": "Check for Updates",
+      "keys": "Ctrl+R"
+    },
+    {
+      "name": "update",
+      "label": "Update All…",
+      "keys": "Ctrl+Return"
+    },
+    {
+      "name": "next",
+      "label": "Next Update",
+      "keys": "Down"
+    },
+    {
+      "name": "previous",
+      "label": "Previous Update",
+      "keys": "Up"
+    },
+    {
+      "name": "release-notes",
+      "label": "Release Notes",
+      "keys": "Return"
+    },
+    {
+      "name": "copy-name",
+      "label": "Copy Name",
+      "keys": "Ctrl+C"
+    },
+    {
+      "name": "toggle-details",
+      "label": "Show Details",
+      "keys": "Ctrl+L"
+    },
+    {
+      "name": "toggle-header",
+      "label": "Show Header"
+    },
+    {
+      "name": "toggle-footer",
+      "label": "Show Status Bar"
+    },
+    {
+      "name": "attention"
+    },
+    {
+      "name": "attention-clear"
+    },
+    {
+      "name": "debug",
+      "label": "Debug Logs",
+      "keys": "Ctrl+Shift+L"
+    },
+    {
+      "name": "toggle-window-buttons",
+      "label": "Show Window Buttons"
+    },
+    {
+      "name": "window-actions",
+      "label": "Window Actions…",
+      "keys": "Ctrl+Shift+W"
+    },
+    {
+      "name": "close",
+      "label": "Close Window",
+      "keys": "Ctrl+W"
+    }
+  ]
+}

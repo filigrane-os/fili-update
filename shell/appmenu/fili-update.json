@@ -1,0 +1,96 @@
+{
+ "name": "Arrivage",
+ "app": [
+  {
+   "label": "About Arrivage",
+   "exec": "fili-update ctl --pid %pid action about"
+  }
+ ],
+ "window": [
+  {
+   "label": "Window Actions…",
+   "exec": "fili-update ctl --pid %pid action window-actions",
+   "keys": "Ctrl+Shift+W"
+  },
+  {
+   "label": "Show Window Buttons",
+   "exec": "fili-update ctl --pid %pid action toggle-window-buttons"
+  },
+  {
+   "label": "Show Header",
+   "exec": "fili-update ctl --pid %pid action toggle-header"
+  },
+  {
+   "label": "Show Status Bar",
+   "exec": "fili-update ctl --pid %pid action toggle-footer"
+  }
+ ],
+ "menus": [
+  {
+   "label": "File",
+   "children": [
+    {
+     "label": "Copy Name",
+     "exec": "fili-update ctl --pid %pid action copy-name",
+     "keys": "Ctrl+C"
+    },
+    {
+     "sep": true
+    },
+    {
+     "label": "Close Window",
+     "exec": "fili-update ctl --pid %pid action close",
+     "keys": "Ctrl+W"
+    }
+   ]
+  },
+  {
+   "label": "Updates",
+   "children": [
+    {
+     "label": "Check for Updates",
+     "exec": "fili-update ctl --pid %pid action refresh",
+     "keys": "Ctrl+R"
+    },
+    {
+     "label": "Update All…",
+     "exec": "fili-update ctl --pid %pid action update",
+     "keys": "Ctrl+Return"
+    },
+    {
+     "sep": true
+    },
+    {
+     "label": "Release Notes",
+     "exec": "fili-update ctl --pid %pid action release-notes",
+     "keys": "Return"
+    },
+    {
+     "label": "Next Update",
+     "exec": "fili-update ctl --pid %pid action next",
+     "keys": "Down"
+    },
+    {
+     "label": "Previous Update",
+     "exec": "fili-update ctl --pid %pid action previous",
+     "keys": "Up"
+    }
+   ]
+  },
+  {
+   "label": "View",
+   "children": [
+    {
+     "label": "Show Details",
+     "exec": "fili-update ctl --pid %pid action toggle-details",
+     "keys": "Ctrl+L"
+    },
+    {
+     "label": "Debug Logs",
+     "exec": "fili-update ctl --pid %pid action debug",
+     "keys": "Ctrl+Shift+L"
+    }
+   ]
+  }
+ ]
+}

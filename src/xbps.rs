@@ -96,9 +96,19 @@ fn item(line: &str, installed: &HashMap<String, Installed>) -> Option<Item> {
         action: Some(action),
         download: download.filter(|_| !remove),
         disk_delta: if remove { Some(-old_size) } else { size.map(|s| s as i64 - old_size) },
-        homepage: old.and_then(|o| o.homepage.clone()),
+        homepage: (!remove).then(|| release_notes(name, version)).flatten().or_else(|| old.and_then(|o| o.homepage.clone())),
         reboot: needs_reboot(name),
     })
+}
+
+/// The release of a Filigrane application, whose package only names the distribution as its home page.
+fn release_notes(name: &str, version: &str) -> Option<String> {
+    // Packages of the distribution's repository that have no repository of their own
+    if !name.starts_with("fili-") || matches!(name, "fili-repo" | "fili-niri" | "fili-apps" | "fili-icons") {
+        return None;
+    }
+    let tag = version.rsplit_once('_').map_or(version, |(v, _)| v);
+    Some(format!("https://github.com/filigrane-os/{name}/releases/tag/v{tag}"))
 }
 
 /// With `refresh`, `-M` reads the remote indexes into memory: no root, nothing written.
@@ -133,6 +143,16 @@ mod tests {
         assert_eq!(items[0].current.as_deref(), Some("1.9.0_13"));
         assert_eq!(items[0].new.as_deref(), Some("1.9.1_14"));
         assert_eq!((items[0].download, items[0].disk_delta), (Some(700), Some(500)));
+    }
+
+    #[test]
+    fn filigrane_applications_link_to_their_release() {
+        assert_eq!(
+            release_notes("fili-mail", "1.21.0_3").as_deref(),
+            Some("https://github.com/filigrane-os/fili-mail/releases/tag/v1.21.0")
+        );
+        assert_eq!(release_notes("fili-repo", "1_1"), None);
+        assert_eq!(release_notes("glibc", "2.39_1"), None);
     }
 
     #[test]

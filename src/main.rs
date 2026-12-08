@@ -2,27 +2,61 @@
 
 mod agent;
 mod apply;
+mod bridge;
+mod context;
+mod ctl;
 mod distro;
+mod gui;
+mod i18n;
 mod incident;
+mod logs;
 mod report;
 mod restricted;
 mod run;
 mod state;
+mod theme;
+mod window;
 mod xbps;
+
+use fili_ui as _;
 
 use report::{Action, Item, Report, Source};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: fili-update check [--refresh] [--json] | apply [--yes] | status [--json]";
+const USAGE: &str = "usage: fili-update [--no-header] [--no-footer]        open the window
+       fili-update check [--refresh] [--json] | apply [--yes] | status [--json]
+       fili-update ctl [--pid PID] action NAME | state | actions";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let flags: Vec<&str> = args.iter().skip(1).map(String::as_str).collect();
     let only = |known: &[&str]| flags.iter().all(|f| known.contains(f));
     let flag = |name: &str| flags.contains(&name);
+    // No command, only flags of the window (--no-header, --shot FILE…)
+    if args.first().is_none_or(|a| a.starts_with("--") && a != "--help" && a != "--version") {
+        gui::run();
+    }
     let ok = match args.first().map(String::as_str) {
+        Some("-V" | "--version") => {
+            println!("fili-update {}", env!("CARGO_PKG_VERSION"));
+            true
+        }
+        Some("-h" | "--help") => {
+            println!("{USAGE}");
+            true
+        }
+        Some("ctl") => match ctl::client(&args[1..]) {
+            Ok(answer) => {
+                println!("{answer}");
+                true
+            }
+            Err(e) => {
+                eprintln!("fili-update ctl: {e}");
+                false
+            }
+        },
         Some("check") if only(&["--refresh", "--json"]) => show(flag("--refresh"), flag("--json")),
         Some("apply") if only(&["--yes"]) => install(flag("--yes")),
         Some("status") if only(&["--json"]) => status(flag("--json")),
@@ -47,7 +81,7 @@ fn show(refresh: bool, json: bool) -> bool {
 /// Always from a fresh check; asks before changing anything unless `yes`.
 fn install(yes: bool) -> bool {
     let report = Report::new(check(true));
-    print!("{}", text(&report));
+    let _ = write!(std::io::stdout(), "{}", text(&report));
     // Without a current package list there is no upgrade; the other sources can fail on their own
     if report.sources.iter().any(|s| s.id == "packages" && s.error.is_some()) {
         return false;

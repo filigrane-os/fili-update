@@ -1,0 +1,78 @@
+//! The window: one per session, drawn by `qml/Main.qml`.
+
+use crate::{context, ctl, logs, theme, window};
+use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
+
+pub fn run() -> ! {
+    // One window: a second launch brings the open one to the front. A picture of the window (--shot) is always a new one
+    if !std::env::args().any(|a| a == "--shot")
+        && let Some(pid) = ctl::windows().first()
+        && window::focus_pid(*pid)
+    {
+        std::process::exit(0);
+    }
+    logs::init("fili-update", "filigrane-os/fili-update", env!("CARGO_PKG_VERSION"), theme::incidents_on());
+    logs::capture_qt();
+    let mut app = QGuiApplication::new();
+    QGuiApplication::set_desktop_file_name(&QString::from("fili-update"));
+    let mut engine = QQmlApplicationEngine::new();
+    if let Some(mut engine) = engine.as_mut() {
+        // Development (`make run`): the QML is read from the source folders instead of the binary
+        if let Ok(dir) = std::env::var("FILI_UI_QML") {
+            engine.as_mut().add_import_path(&QString::from(&dir));
+        }
+        match std::env::var("FILI_QML_DIR") {
+            Ok(dir) => engine.load(&QUrl::from(&format!("file://{dir}/Main.qml"))),
+            Err(_) => engine.load(&QUrl::from("qrc:/qt/qml/Fili/Update/qml/Main.qml")),
+        }
+    }
+    let code = app.as_mut().map_or(1, |app| app.exec());
+    context::clear();
+    std::process::exit(code);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    fn read(rel: &str) -> String {
+        fs::read_to_string(format!("{}/{rel}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+    }
+
+    // A misspelled token does not fail at run time: the item just stays transparent
+    #[test]
+    fn every_theme_token_used_in_qml_is_defined() {
+        let defined: Vec<String> = fs::read_to_string(env!("FILI_UI_THEME_QML"))
+            .unwrap()
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("readonly property "))
+            .filter_map(|l| Some(l.split(':').next()?.split_whitespace().last()?.to_string()))
+            .chain(["alpha".to_string()])
+            .collect();
+        let text = read("qml/Main.qml");
+        for (i, _) in text.match_indices("FiliTheme.") {
+            let name: String = text[i + 10..].chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+            assert!(defined.contains(&name), "FiliTheme.{name} is not defined");
+        }
+    }
+
+    // A function the QML calls but that is not exposed is a run-time TypeError that no other test sees
+    #[test]
+    fn every_function_called_by_the_qml_is_exposed() {
+        let bridge = read("src/bridge.rs");
+        let qml = read("qml/Main.qml");
+        for object in ["Fili.", "up."] {
+            for (i, _) in qml.match_indices(object) {
+                let name: String = qml[i + object.len()..].chars().take_while(|c| c.is_alphanumeric()).collect();
+                if !qml[i + object.len() + name.len()..].starts_with('(') {
+                    continue;
+                }
+                let snake: String = name
+                    .chars()
+                    .flat_map(|c| if c.is_uppercase() { vec!['_', c.to_ascii_lowercase()] } else { vec![c] })
+                    .collect();
+                assert!(bridge.contains(&format!("fn {snake}(")), "{object}{name}() is called but not in the bridge");
+            }
+        }
+    }
+}

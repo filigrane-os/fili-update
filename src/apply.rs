@@ -10,6 +10,20 @@ use std::process::{Command, Stdio};
 const MARGIN: u64 = 500_000_000;
 const LOG_LINES: usize = 200;
 
+/// A line for whoever listens. The window reads them through a pipe: if it goes away, the update must still finish.
+macro_rules! say {
+    ($($arg:tt)*) => {{
+        use std::io::Write;
+        let _ = writeln!(std::io::stdout(), $($arg)*);
+    }};
+}
+macro_rules! warn {
+    ($($arg:tt)*) => {{
+        use std::io::Write;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
+
 pub struct Context {
     pub restricted_tool: PathBuf,
     pub clone: Option<PathBuf>,
@@ -88,9 +102,9 @@ fn upgrade(total: usize, snapshot: &mut Option<u32>) -> Upgrade {
         let line = String::from_utf8_lossy(&line).into_owned();
         if let Some(number) = line.strip_prefix("@snapshot ") {
             *snapshot = number.trim().parse().ok();
-            println!("Snapshot {number} taken");
+            say!("Snapshot {number} taken");
         } else if line == "@no-snapshot" {
-            println!("No snapshot: snapper is not configured for /");
+            say!("No snapshot: snapper is not configured for /");
         } else if line == "@snapshot-failed" {
             let _ = child.wait();
             return Upgrade::Failed("the snapshot failed, nothing was changed", log);
@@ -98,9 +112,9 @@ fn upgrade(total: usize, snapshot: &mut Option<u32>) -> Upgrade {
             match done(&line) {
                 Some(_) => {
                     count += 1;
-                    println!("[{count}/{total}] {line}");
+                    say!("[{count}/{total}] {line}");
                 }
-                None => println!("{line}"),
+                None => say!("{line}"),
             }
             log.push(line);
             if log.len() > LOG_LINES {
@@ -128,13 +142,13 @@ pub fn apply(report: &Report, context: &Context) -> bool {
     if let Some(free) = free()
         && !enough_space(report, free)
     {
-        eprintln!("Not enough free space on /: nothing was changed");
+        warn!("Not enough free space on /: nothing was changed");
         return false;
     }
     // pkexec answers the same code for a missing program and for a refused password
     let privileged = source(report, "packages").is_some() || source(report, "restricted").is_some();
     if privileged && !helper().exists() {
-        eprintln!("{} is not installed (sudo make install): nothing was changed", helper().display());
+        warn!("{} is not installed (sudo make install): nothing was changed", helper().display());
         return false;
     }
     let mut last = state::Last::now();
@@ -144,11 +158,11 @@ pub fn apply(report: &Report, context: &Context) -> bool {
         match upgrade(packages.pending(), &mut last.snapshot) {
             Upgrade::Done => last.reboot = packages.items.iter().any(|i| i.reboot),
             Upgrade::Refused => {
-                eprintln!("Authentication refused: nothing was changed");
+                warn!("Authentication refused: nothing was changed");
                 return false;
             }
             Upgrade::Failed(why, log) => {
-                eprintln!("Update failed: {why}");
+                warn!("Update failed: {why}");
                 incident::record(&format!("Update failed: {why}"), &log);
                 last.failed = Some(why.to_owned());
                 state::write(&last);
@@ -169,10 +183,10 @@ pub fn apply(report: &Report, context: &Context) -> bool {
     }
     if let (Some(distro), Some(dir)) = (source(report, "distribution"), &context.clone) {
         match &distro.blocked {
-            Some(why) => println!("Filigrane not updated: {why}"),
+            Some(why) => say!("Filigrane not updated: {why}"),
             None => {
                 if succeeds(Command::new("git").arg("-C").arg(dir).args(["pull", "--ff-only"])) {
-                    println!("Filigrane fetched. To finish, run: {}", dir.join("bootstrap.sh").display());
+                    say!("Filigrane fetched. To finish, run: {}", dir.join("bootstrap.sh").display());
                 } else {
                     failures.push("Filigrane");
                 }
@@ -186,10 +200,10 @@ pub fn apply(report: &Report, context: &Context) -> bool {
     last.failed = (!failures.is_empty()).then(|| format!("not updated: {}", failures.join(", ")));
     state::write(&last);
     if let Some(why) = &last.failed {
-        eprintln!("{why}");
+        warn!("{why}");
     }
     if last.reboot {
-        println!("Restart the computer to finish the update");
+        say!("Restart the computer to finish the update");
     }
     last.failed.is_none()
 }
