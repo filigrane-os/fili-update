@@ -4,3 +4,5 @@ description = "Pending updates and what is new (fili-update)"
 side = "right"
 order = 11
 group = "system"
+# In the drawer while the system is up to date, in the bar while something is waiting
+tray = "idle"

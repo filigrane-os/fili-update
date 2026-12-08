@@ -1,4 +1,5 @@
-// Arrivage (fili-update): shown only while something is waiting. Click = the panel of what is new, with the button
+// Arrivage (fili-update): in the drawer while the system is up to date (tray = "idle" in module.toml), in the bar
+// with the count while something is waiting. Click = the panel of what is new, with the button
 // that opens the application; right click = menu. State: `fili-update check --json` (local lists only, no network),
 // read at the start, every hour and each time the updater or watch-void asks for a refresh (signal 16).
 import QtQuick
@@ -49,7 +50,12 @@ BarModule {
             panelNeedsVisible: true
             objectName: "updates"
             title: "Arrivage"
-            value: updates.count === 0 ? { text: "" } : {
+            colors: ({ idle: FiliTheme.barMuted })
+            value: updates.count === 0 ? {
+                text: "\uf021",
+                "class": "idle",
+                tooltip: { title: "Arrivage", text: FiliI18n.tr("The system is up to date"), hint: FiliI18n.tr("click: what is new · right click: menu") }
+            } : {
                 text: " " + updates.count,
                 tooltip: {
                     title: "Arrivage",
