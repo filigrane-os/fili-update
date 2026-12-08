@@ -59,11 +59,25 @@ impl Report {
     pub fn new(sources: Vec<Source>) -> Self {
         let live = || sources.iter().flat_map(|s| &s.items).filter(|i| i.action != Some(Action::Hold));
         Report {
-            count: sources.iter().map(Source::pending).sum(),
+            count: sources.iter().filter(|s| s.blocked.is_none()).map(Source::pending).sum(),
             download: live().filter_map(|i| i.download).sum(),
             disk_delta: live().filter_map(|i| i.disk_delta).sum(),
             reboot: live().any(|i| i.reboot),
             sources,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_cannot_be_applied_is_not_counted() {
+        let mut distro = Source::new("distribution");
+        distro.items = vec![Item { action: Some(Action::Update), ..Default::default() }];
+        assert_eq!(Report::new(vec![distro.clone()]).count, 1);
+        distro.blocked = Some("diverged".into());
+        assert_eq!(Report::new(vec![distro]).count, 0);
     }
 }

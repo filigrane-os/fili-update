@@ -146,7 +146,7 @@ fn text(report: &Report) -> String {
         }
     }
     if report.count == 0 {
-        out += "Nothing to update\n";
+        out += "Nothing to install\n";
         return out;
     }
     out += &format!("{} update(s), {} to download", report.count, size(report.download as i64));
