@@ -35,6 +35,12 @@ pub fn done(line: &str) -> Option<&str> {
     line.strip_suffix(": updated successfully.").or_else(|| line.strip_suffix(": installed successfully."))
 }
 
+/// The download progress, which xbps repeats on a new line each time when it does not write to a terminal. The line
+/// closing each download ("avg rate") stays.
+pub fn progress(line: &str) -> bool {
+    line.contains("%] ") && line.contains(" ETA: ")
+}
+
 /// A failed transaction in plain words.
 pub fn explain(code: i32, log: &[String]) -> &'static str {
     let says = |words: &str| log.iter().any(|l| l.to_ascii_lowercase().contains(words));
@@ -88,7 +94,7 @@ fn upgrade(total: usize, snapshot: &mut Option<u32>) -> Upgrade {
         } else if line == "@snapshot-failed" {
             let _ = child.wait();
             return Upgrade::Failed("the snapshot failed, nothing was changed", log);
-        } else {
+        } else if !progress(&line) {
             match done(&line) {
                 Some(_) => {
                     count += 1;
@@ -198,6 +204,13 @@ mod tests {
         assert_eq!(done("bar-2_1: installed successfully."), Some("bar-2_1"));
         assert_eq!(done("Removed `old-1_1' successfully."), Some("old-1_1"));
         assert_eq!(done("foo-1_1: unpacking ..."), None);
+    }
+
+    #[test]
+    fn download_progress_is_left_out() {
+        assert!(progress("foo.xbps: [30MB 47%] 681KB/s ETA: 00m24s"));
+        assert!(!progress("foo.xbps: 30MB [avg rate: 796KB/s]"));
+        assert!(!progress("foo-1_1: updated successfully."));
     }
 
     #[test]
