@@ -1,0 +1,65 @@
+#!/bin/sh
+# The only part of Arrivage run as root, through pkexec (policy org.filigrane.update). Fixed verbs, no free arguments.
+#
+#   fili-update-helper upgrade                        system upgrade, framed by two snapper snapshots when configured
+#   fili-update-helper local --repository=DIR... PKG  install packages built on this machine (restricted ones)
+#
+# `upgrade` writes the output of xbps, plus lines starting with "@" for the caller.
+conf=${SNAPPER_CONF:-/etc/snapper/configs/root}
+# As root, nothing of the environment of the caller is trusted
+if [ "$(id -u)" = 0 ]; then
+    PATH=/usr/sbin:/usr/bin:/sbin:/bin
+    conf=/etc/snapper/configs/root
+fi
+export PATH LC_ALL=C
+
+usage() { echo "usage: fili-update-helper upgrade | local --repository=DIR... PKG" >&2; exit 2; }
+snap() { snapper --no-dbus -c root "$@"; }
+
+upgrade() {
+    # A caller that goes away (window closed, Ctrl+C) must not cut an installation in half; xbps inherits this
+    trap '' HUP INT TERM PIPE
+    pre=
+    if command -v snapper >/dev/null 2>&1 && [ -f "$conf" ]; then
+        pre="$(snap create -t pre -p -c number -d fili-update)" || { echo "@snapshot-failed"; exit 70; }
+        echo "@snapshot $pre"
+    else
+        echo "@no-snapshot"
+    fi
+    xbps-install -Syu </dev/null 2>&1
+    rc=$?
+    # 16: xbps itself has an update, which must go first
+    if [ "$rc" = 16 ]; then
+        xbps-install -yu xbps </dev/null 2>&1 && xbps-install -yu </dev/null 2>&1
+        rc=$?
+    fi
+    if [ -n "$pre" ]; then
+        snap create -t post --pre-number "$pre" -c number -d "fili-update (code $rc)"
+        snap cleanup number
+    fi
+    exit "$rc"
+}
+
+install_local() {
+    packages=0
+    for a in "$@"; do
+        case $a in
+            --repository=/*)
+                dir=${a#--repository=}
+                # Only a repository of the user who asked
+                [ -d "$dir" ] && [ "$(stat -c %u "$dir")" = "${PKEXEC_UID:-$(id -u)}" ] || usage ;;
+            -* | '' | *[!A-Za-z0-9._+-]*) usage ;;
+            *) packages=$((packages + 1)) ;;
+        esac
+    done
+    # Without a package name xbps would upgrade everything from these repositories
+    [ "$packages" -gt 0 ] || usage
+    trap '' HUP INT TERM PIPE
+    exec xbps-install -yu "$@" </dev/null
+}
+
+case ${1:-} in
+    upgrade) [ $# = 1 ] || usage; upgrade ;;
+    local) shift; install_local "$@" ;;
+    *) usage ;;
+esac

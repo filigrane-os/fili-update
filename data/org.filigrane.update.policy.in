@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Arrivage (fili-update): installing updates asks an administrator, through the authentication window of the
+     fili-shell. -->
+<policyconfig>
+  <vendor>Filigrane</vendor>
+  <vendor_url>https://github.com/filigrane-os</vendor_url>
+  <action id="org.filigrane.update">
+    <description>Install updates</description>
+    <description xml:lang="fr">Installer les mises à jour</description>
+    <message>Authentication is required to install updates</message>
+    <message xml:lang="fr">Une authentification est nécessaire pour installer les mises à jour</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@HELPER@</annotate>
+  </action>
+</policyconfig>

@@ -1,38 +1,105 @@
 //! Arrivage (fili-update): the updates of Filigrane. See `README.md`.
 
 mod agent;
+mod apply;
 mod distro;
+mod incident;
 mod report;
 mod restricted;
 mod run;
+mod state;
 mod xbps;
 
 use report::{Action, Item, Report, Source};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: fili-update check [--refresh] [--json]";
+const USAGE: &str = "usage: fili-update check [--refresh] [--json] | apply [--yes] | status [--json]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let known = |a: &String| a == "--refresh" || a == "--json";
-    if args.first().map(String::as_str) != Some("check") || !args[1..].iter().all(known) {
-        eprintln!("{USAGE}");
-        return ExitCode::from(2);
-    }
-    let flag = |name: &str| args.iter().any(|a| a == name);
-    let report = Report::new(check(flag("--refresh")));
-    if flag("--json") {
+    let flags: Vec<&str> = args.iter().skip(1).map(String::as_str).collect();
+    let only = |known: &[&str]| flags.iter().all(|f| known.contains(f));
+    let flag = |name: &str| flags.contains(&name);
+    let ok = match args.first().map(String::as_str) {
+        Some("check") if only(&["--refresh", "--json"]) => show(flag("--refresh"), flag("--json")),
+        Some("apply") if only(&["--yes"]) => install(flag("--yes")),
+        Some("status") if only(&["--json"]) => status(flag("--json")),
+        _ => {
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+}
+
+fn show(refresh: bool, json: bool) -> bool {
+    let report = Report::new(check(refresh));
+    if json {
         println!("{}", serde_json::to_string(&report).expect("the report is plain data"));
     } else {
         print!("{}", text(&report));
     }
-    if report.sources.iter().any(|s| s.error.is_some()) { ExitCode::FAILURE } else { ExitCode::SUCCESS }
+    report.sources.iter().all(|s| s.error.is_none())
+}
+
+/// Always from a fresh check; asks before changing anything unless `yes`.
+fn install(yes: bool) -> bool {
+    let report = Report::new(check(true));
+    print!("{}", text(&report));
+    // Without a current package list there is no upgrade; the other sources can fail on their own
+    if report.sources.iter().any(|s| s.id == "packages" && s.error.is_some()) {
+        return false;
+    }
+    if report.count == 0 {
+        return true;
+    }
+    if !yes && !confirmed() {
+        println!("Cancelled");
+        return true;
+    }
+    let tool = home().join(".local/bin/fili-restricted");
+    apply::apply(&report, &apply::Context { clone: distribution(&tool), restricted_tool: tool })
+}
+
+fn confirmed() -> bool {
+    print!("Install? [y/N] ");
+    let mut answer = String::new();
+    std::io::stdout().flush().and_then(|_| std::io::stdin().read_line(&mut answer)).is_ok() && matches!(answer.trim(), "y" | "Y")
+}
+
+fn status(json: bool) -> bool {
+    let last = state::read();
+    let restart = last.as_ref().is_some_and(|l| l.restart_pending(&state::boot_id()));
+    if json {
+        println!("{}", serde_json::json!({ "last": last, "restart": restart }));
+        return true;
+    }
+    let Some(last) = last else {
+        println!("No update made with fili-update yet");
+        return true;
+    };
+    println!("Last update: {} day(s) ago", state::epoch().saturating_sub(last.when) / 86400);
+    if let Some(number) = last.snapshot {
+        println!("Snapshot taken before it: {number}");
+    }
+    if let Some(why) = last.failed {
+        println!("It failed: {why}");
+    }
+    if restart {
+        println!("Restart the computer to finish it");
+    }
+    true
+}
+
+fn home() -> PathBuf {
+    PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
 }
 
 /// The sources present on this machine, read side by side: most of the time is spent waiting for the network.
 fn check(refresh: bool) -> Vec<Source> {
-    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let home = home();
     let cache = std::env::var_os("XDG_CACHE_HOME").map_or_else(|| home.join(".cache"), PathBuf::from);
     let cache = cache.join("filigrane/fili-update");
     let tool = home.join(".local/bin/fili-restricted");
