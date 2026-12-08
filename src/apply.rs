@@ -1,5 +1,7 @@
 //! Installing what `check` found: packages first, then what is built or fetched as the user.
 
+use crate::progress::Tracker;
+use crate::report::Item;
 use crate::report::{Report, Source};
 use crate::{incident, state};
 use std::io::{BufRead, BufReader};
@@ -27,6 +29,8 @@ macro_rules! warn {
 pub struct Context {
     pub restricted_tool: PathBuf,
     pub clone: Option<PathBuf>,
+    /// Writes `@progress` lines for the window
+    pub progress: bool,
 }
 
 fn helper() -> PathBuf {
@@ -88,7 +92,8 @@ enum Upgrade {
     Failed(&'static str, Vec<String>),
 }
 
-fn upgrade(total: usize, snapshot: &mut Option<u32>) -> Upgrade {
+fn upgrade(items: &[Item], total: usize, show: bool, snapshot: &mut Option<u32>) -> Upgrade {
+    let mut tracker = Tracker::new(items, total);
     let child = Command::new(pkexec()).arg(helper()).arg("upgrade").stdout(Stdio::piped()).spawn();
     let mut child = match child {
         Ok(child) => child,
@@ -108,7 +113,13 @@ fn upgrade(total: usize, snapshot: &mut Option<u32>) -> Upgrade {
         } else if line == "@snapshot-failed" {
             let _ = child.wait();
             return Upgrade::Failed("the snapshot failed, nothing was changed", log);
-        } else if !progress(&line) {
+        } else {
+            if show && let Some(s) = tracker.read(&line) {
+                say!("@progress {} {} {} {}", s.phase, s.permille, s.done, s.total);
+            }
+            if progress(&line) {
+                continue;
+            }
             match done(&line) {
                 Some(_) => {
                     count += 1;
@@ -155,7 +166,7 @@ pub fn apply(report: &Report, context: &Context) -> bool {
     let mut failures: Vec<&str> = Vec::new();
 
     if let Some(packages) = source(report, "packages") {
-        match upgrade(packages.pending(), &mut last.snapshot) {
+        match upgrade(&packages.items, packages.pending(), context.progress, &mut last.snapshot) {
             Upgrade::Done => last.reboot = packages.items.iter().any(|i| i.reboot),
             Upgrade::Refused => {
                 warn!("Authentication refused: nothing was changed");
@@ -170,6 +181,10 @@ pub fn apply(report: &Report, context: &Context) -> bool {
                 return false;
             }
         }
+    }
+    // What follows reports no progress of its own
+    if context.progress && ["restricted", "distribution", "agents"].iter().any(|id| source(report, id).is_some()) {
+        say!("@progress other 0 0 0");
     }
     if source(report, "restricted").is_some() {
         let mut install = pkexec();

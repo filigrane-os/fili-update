@@ -105,9 +105,12 @@ pub mod qobject {
         #[qproperty(QString, status, READ, NOTIFY = changed)]
         #[qproperty(bool, checking, READ, NOTIFY = changed)]
         #[qproperty(bool, installing, READ, NOTIFY = changed)]
-        // Packages installed so far, out of `total` (0 until the first one is reported)
-        #[qproperty(i32, done, READ, NOTIFY = changed)]
-        #[qproperty(i32, total, READ, NOTIFY = changed)]
+        // "download" (bytes), "install" (packages), "other" (nothing to count), empty before the first report
+        #[qproperty(QString, phase, READ, NOTIFY = changed)]
+        // The whole upgrade from 0 to 1, and how far the current phase is
+        #[qproperty(f64, fraction, READ, NOTIFY = changed)]
+        #[qproperty(f64, done, READ, NOTIFY = changed)]
+        #[qproperty(f64, total, READ, NOTIFY = changed)]
         // What the installation says, as text
         #[qproperty(QString, output, READ, NOTIFY = changed)]
         // Why the last installation or check failed, empty when it did not
@@ -395,10 +398,12 @@ fn itself(args: &[&str]) -> Command {
     command
 }
 
-/// `[3/12] foo-1_1: updated successfully.` -> (3, 12)
-fn step(line: &str) -> Option<(i32, i32)> {
-    let (n, total) = line.strip_prefix('[')?.split_once(']')?.0.split_once('/')?;
-    Some((n.parse().ok()?, total.parse().ok()?))
+/// `@progress install 625 0 2` -> ("install", 0.625, 0.0, 2.0)
+fn step(line: &str) -> Option<(String, f64, f64, f64)> {
+    let mut words = line.strip_prefix("@progress ")?.split(' ');
+    let phase = words.next()?.to_string();
+    let mut number = || words.next()?.parse::<f64>().ok();
+    Some((phase, number()? / 1000.0, number()?, number()?))
 }
 
 fn answer(args: &[&str]) -> Option<String> {
@@ -423,8 +428,10 @@ pub struct UpdatesRust {
     status: QString,
     checking: bool,
     installing: bool,
-    done: i32,
-    total: i32,
+    phase: QString,
+    fraction: f64,
+    done: f64,
+    total: f64,
     output: QString,
     problem: QString,
 }
@@ -436,8 +443,10 @@ impl Default for UpdatesRust {
             status: QString::from("null"),
             checking: false,
             installing: false,
-            done: 0,
-            total: 0,
+            phase: QString::default(),
+            fraction: 0.0,
+            done: 0.0,
+            total: 0.0,
             output: QString::default(),
             problem: QString::default(),
         }
@@ -485,7 +494,8 @@ impl qobject::Updates {
         {
             let mut state = self.as_mut().rust_mut();
             state.installing = true;
-            (state.done, state.total) = (0, 0);
+            state.phase = QString::default();
+            (state.fraction, state.done, state.total) = (0.0, 0.0, 0.0);
             state.output = QString::default();
             state.problem = QString::default();
         }
@@ -494,7 +504,7 @@ impl qobject::Updates {
         std::thread::spawn(move || {
             // One pipe for both outputs: the lines stay in the order they were written
             let child = std::io::pipe().and_then(|(reader, writer)| {
-                let mut command = itself(&["apply", "--yes"]);
+                let mut command = itself(&["apply", "--yes", "--progress"]);
                 command.stdin(std::process::Stdio::null()).stdout(writer.try_clone()?).stderr(writer);
                 Ok((command.spawn()?, reader))
             });
@@ -504,18 +514,22 @@ impl qobject::Updates {
                     // `command` is gone: the only writers left are the child and its own children
                     for line in std::io::BufReader::new(reader).split(b'\n').map_while(Result::ok) {
                         let line = String::from_utf8_lossy(&line).into_owned();
-                        let progress = step(&line);
+                        if let Some((phase, fraction, done, total)) = step(&line) {
+                            let _ = qt.queue(move |mut u| {
+                                let mut state = u.as_mut().rust_mut();
+                                state.phase = QString::from(&phase);
+                                (state.fraction, state.done, state.total) = (fraction, done, total);
+                                u.changed();
+                            });
+                            continue;
+                        }
                         lines.push(line);
                         if lines.len() > OUTPUT_LINES {
                             lines.remove(0);
                         }
                         let text = lines.join("\n");
                         let _ = qt.queue(move |mut u| {
-                            let mut state = u.as_mut().rust_mut();
-                            state.output = QString::from(&text);
-                            if let Some((done, total)) = progress {
-                                (state.done, state.total) = (done, total);
-                            }
+                            u.as_mut().rust_mut().output = QString::from(&text);
                             u.changed();
                         });
                     }
@@ -552,7 +566,7 @@ impl qobject::Updates {
 mod tests {
     #[test]
     fn reads_the_progress_of_an_installation() {
-        assert_eq!(super::step("[3/12] foo-1_1: updated successfully."), Some((3, 12)));
-        assert_eq!(super::step("[*] Updating repository"), None);
+        assert_eq!(super::step("@progress install 625 0 2"), Some(("install".to_string(), 0.625, 0.0, 2.0)));
+        assert_eq!(super::step("[1/2] foo-1_1: updated successfully."), None);
     }
 }

@@ -92,6 +92,13 @@ ApplicationWindow {
         const n = count === 1 ? Fili.tr("1 update") : Fili.tr("%1 updates").replace("%1", count);
         return report.download > 0 ? n + " · " + Fili.tr("%1 to download").replace("%1", size(report.download)) : n;
     }
+    function progressText() {
+        if (up.phase === "download")
+            return Fili.tr("Downloading: %1 of %2").replace("%1", size(up.done)).replace("%2", size(up.total));
+        if (up.phase === "install")
+            return Fili.tr("Installing: %1 of %2").replace("%1", up.done).replace("%2", up.total);
+        return up.phase === "other" ? Fili.tr("Finishing…") : Fili.tr("Installing…");
+    }
     function lastUpdate() {
         const last = status ? status.last : null;
         if (!last)
@@ -480,7 +487,7 @@ ApplicationWindow {
                 elide: Text.ElideRight
                 text: win.attending ? win.attentionText
                     : refused.running ? Fili.tr("Wait for the installation to finish before closing.")
-                    : up.installing ? (up.total > 0 ? Fili.tr("Installing: %1 of %2").replace("%1", up.done).replace("%2", up.total) : Fili.tr("Installing…"))
+                    : up.installing ? win.progressText()
                     : up.problem !== "" ? up.problem
                     : up.checking ? Fili.tr("Checking for updates…")
                     : win.lastUpdate()
@@ -489,12 +496,16 @@ ApplicationWindow {
                 font.weight: win.attending || up.problem !== "" ? FiliTheme.weightAccent : Font.Normal
                 color: win.attending ? win.onAccent : up.problem !== "" && !up.installing ? FiliTheme.danger : FiliTheme.textSecondary
             }
-            FiliProgressBar {
+            // Two bars: the one of the kit keeps the offset of its animation once it has been indeterminate
+            Item {
                 id: progressBar
+                readonly property bool unknown: up.checking || up.phase === "" || up.phase === "other"
                 visible: (up.installing || up.checking) && !win.attending
+                width: known.implicitWidth
+                height: known.implicitHeight
                 anchors { right: detailsButton.left; rightMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
-                indeterminate: up.checking || up.total === 0
-                value: up.total > 0 ? up.done / up.total : 0
+                FiliProgressBar { id: known; visible: !progressBar.unknown; value: up.fraction }
+                FiliProgressBar { visible: progressBar.unknown; indeterminate: true }
             }
             FiliButton {
                 id: detailsButton

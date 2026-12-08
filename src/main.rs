@@ -10,6 +10,7 @@ mod gui;
 mod i18n;
 mod incident;
 mod logs;
+mod progress;
 mod report;
 mod restricted;
 mod run;
@@ -58,7 +59,7 @@ fn main() -> ExitCode {
             }
         },
         Some("check") if only(&["--refresh", "--json"]) => show(flag("--refresh"), flag("--json")),
-        Some("apply") if only(&["--yes"]) => install(flag("--yes")),
+        Some("apply") if only(&["--yes", "--progress"]) => install(flag("--yes"), flag("--progress")),
         Some("status") if only(&["--json"]) => status(flag("--json")),
         _ => {
             eprintln!("{USAGE}");
@@ -79,7 +80,7 @@ fn show(refresh: bool, json: bool) -> bool {
 }
 
 /// Always from a fresh check; asks before changing anything unless `yes`.
-fn install(yes: bool) -> bool {
+fn install(yes: bool, progress: bool) -> bool {
     let report = Report::new(check(true));
     let _ = write!(std::io::stdout(), "{}", text(&report));
     // Without a current package list there is no upgrade; the other sources can fail on their own
@@ -94,7 +95,7 @@ fn install(yes: bool) -> bool {
         return true;
     }
     let tool = home().join(".local/bin/fili-restricted");
-    apply::apply(&report, &apply::Context { clone: distribution(&tool), restricted_tool: tool })
+    apply::apply(&report, &apply::Context { clone: distribution(&tool), restricted_tool: tool, progress })
 }
 
 fn confirmed() -> bool {

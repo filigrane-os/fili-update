@@ -26,11 +26,14 @@ upgrade() {
     else
         echo "@no-snapshot"
     fi
-    xbps-install -Syu </dev/null 2>&1
+    # To a pipe xbps holds its lines back until the end: line by line, the caller can follow the installation
+    line=
+    command -v stdbuf >/dev/null 2>&1 && line="stdbuf -oL"
+    $line xbps-install -Syu </dev/null 2>&1
     rc=$?
     # 16: xbps itself has an update, which must go first
     if [ "$rc" = 16 ]; then
-        xbps-install -yu xbps </dev/null 2>&1 && xbps-install -yu </dev/null 2>&1
+        $line xbps-install -yu xbps </dev/null 2>&1 && $line xbps-install -yu </dev/null 2>&1
         rc=$?
     fi
     if [ -n "$pre" ]; then
