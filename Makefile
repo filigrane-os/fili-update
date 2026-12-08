@@ -19,7 +19,7 @@ all: build
 build:
 	$(CARGO) build --release --locked
 
-test:
+test: build
 	$(CARGO) test --release --locked
 	sh tests/helper.sh
 

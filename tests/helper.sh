@@ -69,9 +69,9 @@ sleep_for=0; while ! ran fili-incident && [ $sleep_for -lt 50 ]; do sleep_for=$(
 check "a failure is explained and recorded" '[ $rc = 1 ] && echo "$out" | grep -q "disk is full" && ran "fili-incident notify"'
 FILI_UPDATE_HELPER="$T/absent" run "$BIN" apply --yes
 check "a missing helper is said as such" '[ $rc = 1 ] && echo "$out" | grep -q "is not installed"'
-if [ -f "$ROOT/../filigrane/scripts/fili-api-lint" ]; then
+if command -v python3 >/dev/null; then
     for f in "$T"/state/filigrane/incidents/*.json; do
-        run python3 -I "$ROOT/../filigrane/scripts/fili-api-lint" incident "$f"
+        run python3 -I "$ROOT/scripts/fili-api-lint" incident "$f"
         check "the incident has the format of Filigrane" '[ $rc = 0 ]'
     done
 fi
