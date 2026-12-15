@@ -1,0 +1,3 @@
+allow = "all"
+why = "Checks for and downloads the updates of the system, of Filigrane and of your agents."
+why_fr = "Cherche et télécharge les mises à jour du système, de Filigrane et de vos agents."
