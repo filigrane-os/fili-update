@@ -3,6 +3,10 @@
 mod agent;
 mod apply;
 mod auto;
+// The cxx-qt bridge: its generated glue is unsafe by nature (cxx-qt-build accepts no attribute on the bridge itself, hence
+// on the module); the hand-written code of the file has no unsafe block
+// on the module); the generated constructor returns a Box, as cxx-qt requires
+#[allow(unsafe_code, clippy::unnecessary_box_returns)]
 mod bridge;
 mod channel;
 mod context;
@@ -17,6 +21,9 @@ mod report;
 mod restricted;
 mod run;
 mod state;
+// The FFI calls without a safe wrapper (libc, a Qt symbol): the only unsafe code outside the cxx-qt bridge
+#[allow(unsafe_code)]
+mod sys;
 mod theme;
 mod window;
 mod xbps;
@@ -24,6 +31,7 @@ mod xbps;
 use fili_ui as _;
 
 use report::{Action, Item, Report, Source};
+use std::fmt::Write as _;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -145,7 +153,7 @@ fn channel_set(name: &str) -> bool {
             }
         },
         (channel::Clone::Missing, _) => {
-            println!("Filigrane: the branch {} is not published yet, the clone stays where it is", channel::branch(name))
+            println!("Filigrane: the branch {} is not published yet, the clone stays where it is", channel::branch(name));
         }
         _ => {}
     }
@@ -281,7 +289,7 @@ fn refresh_bar() {
 fn confirmed() -> bool {
     print!("Install? [y/N] ");
     let mut answer = String::new();
-    std::io::stdout().flush().and_then(|_| std::io::stdin().read_line(&mut answer)).is_ok() && matches!(answer.trim(), "y" | "Y")
+    std::io::stdout().flush().and_then(|()| std::io::stdin().read_line(&mut answer)).is_ok() && matches!(answer.trim(), "y" | "Y")
 }
 
 fn status(json: bool) -> bool {
@@ -349,24 +357,24 @@ fn text(report: &Report) -> String {
         if source.items.is_empty() && source.error.is_none() {
             continue;
         }
-        out += &format!("{} ({})\n", title(source.id), source.pending());
+        let _ = writeln!(out, "{} ({})", title(source.id), source.pending());
         for item in &source.items {
-            out += &format!("  {}\n", line(source.id, item));
+            let _ = writeln!(out, "  {}", line(source.id, item));
         }
         if let Some(why) = &source.blocked {
-            out += &format!("  not applicable: {why}\n");
+            let _ = writeln!(out, "  not applicable: {why}");
         }
         if let Some(why) = &source.error {
-            out += &format!("  error: {why}\n");
+            let _ = writeln!(out, "  error: {why}");
         }
     }
     if report.count == 0 {
         out += "Nothing to install\n";
         return out;
     }
-    out += &format!("{} update(s), {} to download", report.count, size(report.download as i64));
+    let _ = write!(out, "{} update(s), {} to download", report.count, size(i64::try_from(report.download).unwrap_or(i64::MAX)));
     let sign = if report.disk_delta > 0 { "+" } else { "" };
-    out += &format!(", {sign}{} on disk\n", size(report.disk_delta));
+    let _ = writeln!(out, ", {sign}{} on disk", size(report.disk_delta));
     if report.reboot {
         out += "A restart will be needed\n";
     }
@@ -397,12 +405,14 @@ fn line(source: &str, item: &Item) -> String {
         }
     };
     if let Some(bytes) = item.download {
-        line += &format!("  {}", size(bytes as i64));
+        let _ = write!(line, "  {}", size(i64::try_from(bytes).unwrap_or(i64::MAX)));
     }
     line
 }
 
 fn size(bytes: i64) -> String {
+    // Display only, to one decimal: the precision lost above 2^52 bytes does not show
+    #[allow(clippy::cast_precision_loss)]
     let n = bytes.unsigned_abs() as f64;
     let sign = if bytes < 0 { "-" } else { "" };
     match n {

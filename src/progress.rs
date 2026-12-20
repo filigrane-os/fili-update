@@ -40,14 +40,14 @@ impl Tracker {
 
     fn downloading(&self, current: u64) -> Step {
         let done = (self.fetched + current).min(self.download);
-        let permille = (done * 500).checked_div(self.download).unwrap_or(0) as u32;
+        let permille = u32::try_from((done * 500).checked_div(self.download).unwrap_or(0)).unwrap_or(500);
         Step { phase: "download", permille, done, total: self.download }
     }
 
     fn installing(&self) -> Step {
         let steps = 2 * self.packages;
         let reached = (self.unpacked + self.finished).min(steps);
-        let permille = 500 + (reached * 500).checked_div(steps).unwrap_or(0) as u32;
+        let permille = 500 + u32::try_from((reached * 500).checked_div(steps).unwrap_or(0)).unwrap_or(500);
         Step { phase: "install", permille, done: self.finished.min(self.packages), total: self.packages }
     }
 

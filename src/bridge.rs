@@ -155,7 +155,12 @@ pub mod qobject {
     impl cxx_qt::Threading for Updates {}
 }
 
-use std::{io::BufRead, path::PathBuf, pin::Pin, process::Command};
+use std::{
+    io::{BufRead, Read},
+    path::PathBuf,
+    pin::Pin,
+    process::Command,
+};
 
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
@@ -203,11 +208,11 @@ fn ui_store(key: &str, value: &str) {
 
 // State of fili-theme ("light" or "dark"), like FiliTheme.qml of the fili-shell
 fn read_light() -> bool {
-    std::fs::read_to_string(state_dir().join("theme")).map(|t| t.trim() == "light").unwrap_or(false)
+    std::fs::read_to_string(state_dir().join("theme")).is_ok_and(|t| t.trim() == "light")
 }
 
 fn read_accent() -> String {
-    std::fs::read_to_string(state_dir().join("accent")).map(|t| t.trim().to_string()).unwrap_or_else(|_| "default".into())
+    std::fs::read_to_string(state_dir().join("accent")).map_or_else(|_| "default".into(), |t| t.trim().to_string())
 }
 
 pub fn args() -> Vec<String> {
@@ -219,19 +224,11 @@ pub fn args() -> Vec<String> {
 fn watch_dir(dir: PathBuf, then: impl Fn() -> bool + Send + 'static) {
     std::thread::spawn(move || {
         let _ = std::fs::create_dir_all(&dir);
-        let Ok(c) = std::ffi::CString::new(dir.as_os_str().as_encoded_bytes()) else { return };
-        let fd = unsafe { libc::inotify_init1(libc::IN_CLOEXEC) };
-        if fd < 0
-            || unsafe { libc::inotify_add_watch(fd, c.as_ptr(), libc::IN_CLOSE_WRITE | libc::IN_MOVED_TO | libc::IN_CREATE) } < 0
-        {
+        let Some(mut events) = crate::sys::inotify(&dir, libc::IN_CLOSE_WRITE | libc::IN_MOVED_TO | libc::IN_CREATE) else {
             return;
-        }
+        };
         let mut buf = [0u8; 4096];
-        loop {
-            if unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) } <= 0 || !then() {
-                return;
-            }
-        }
+        while matches!(events.read(&mut buf), Ok(n) if n > 0) && then() {}
     });
 }
 
@@ -280,6 +277,8 @@ impl cxx_qt::Initialize for qobject::Fili {
     }
 }
 
+// QML invokables: cxx-qt exposes them as methods of the object, used or not
+#[allow(clippy::unused_self)]
 impl qobject::Fili {
     pub fn reply(&self, id: i32, answer: &QString) {
         crate::ctl::reply(id, &answer.to_string());
@@ -348,7 +347,7 @@ impl qobject::Fili {
     }
 
     pub fn logs(&self, since: i32) -> QString {
-        let (seq, entries) = crate::logs::since(since.max(0) as u64);
+        let (seq, entries) = crate::logs::since(u64::from(since.max(0).unsigned_abs()));
         QString::from(&serde_json::json!({ "seq": seq, "entries": entries }).to_string())
     }
 
@@ -482,8 +481,8 @@ fn failure(out: &std::process::Output) -> Option<String> {
         return None;
     }
     let err = String::from_utf8_lossy(&out.stderr);
-    let line = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").to_string();
-    Some(line.split_once(": ").map_or(line.clone(), |(_, why)| why.to_string()))
+    let line = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("");
+    Some(line.split_once(": ").map_or(line, |(_, why)| why).to_owned())
 }
 
 impl cxx_qt::Initialize for qobject::Updates {
@@ -500,6 +499,8 @@ impl cxx_qt::Initialize for qobject::Updates {
     }
 }
 
+// QML invokables: cxx-qt exposes them as methods of the object, used or not
+#[allow(clippy::unused_self)]
 impl qobject::Updates {
     pub fn check(mut self: Pin<&mut Self>) {
         if self.checking || self.installing {

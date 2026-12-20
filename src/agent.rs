@@ -41,7 +41,7 @@ pub fn check(home: &Path, cache: &Path, refresh: bool) -> Option<Source> {
         if refresh {
             match latest_tag(repository) {
                 Ok(tag) => {
-                    let _ = std::fs::create_dir_all(cache).and_then(|_| std::fs::write(&file, &tag));
+                    let _ = std::fs::create_dir_all(cache).and_then(|()| std::fs::write(&file, &tag));
                 }
                 Err(e) => source.error = Some(e),
             }

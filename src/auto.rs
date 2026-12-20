@@ -6,6 +6,7 @@
 use crate::report::Report;
 use crate::{apply, state};
 use serde::{Deserialize, Serialize};
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 const DAY: u64 = 86_400;
@@ -14,6 +15,8 @@ const SLACK: u64 = 4 * 3600;
 /// After a failure, the next try waits this long rather than a whole period
 const RETRY: u64 = 6 * 3600;
 
+// Independent switches of the settings file, read and written as they are
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
     /// The user's side of the switch: off wins over the consent of the administrator
@@ -126,7 +129,7 @@ pub fn write_setting(key: &str, value: &str) -> Result<(), String> {
     let text = std::fs::read_to_string(&file).unwrap_or_default();
     let new = set_key(&text, "auto", key, value);
     std::fs::create_dir_all(file.parent().expect("has a parent"))
-        .and_then(|_| std::fs::write(&file, new))
+        .and_then(|()| std::fs::write(&file, new))
         .map_err(|e| format!("{}: {e}", file.display()))
 }
 
@@ -140,9 +143,7 @@ pub fn consented_in(text: &str, uid: u32) -> bool {
 }
 
 pub fn consented() -> bool {
-    // SAFETY: getuid cannot fail
-    let uid = unsafe { libc::getuid() };
-    std::fs::read_to_string(consent_file()).is_ok_and(|t| consented_in(&t, uid))
+    std::fs::read_to_string(consent_file()).is_ok_and(|t| consented_in(&t, crate::sys::uid()))
 }
 
 /// On mains power, or a machine without a battery of its own (the batteries of a mouse or headphones have
@@ -188,7 +189,7 @@ pub fn last() -> Option<Last> {
 fn write_last(last: &Last) {
     let file = last_file();
     let text = serde_json::to_string(last).expect("plain data");
-    if let Err(e) = std::fs::create_dir_all(file.parent().expect("has a parent")).and_then(|_| std::fs::write(&file, text)) {
+    if let Err(e) = std::fs::create_dir_all(file.parent().expect("has a parent")).and_then(|()| std::fs::write(&file, text)) {
         eprintln!("fili-update: {}: {e}", file.display());
     }
 }
@@ -263,12 +264,11 @@ pub fn blocked(c: &Conditions) -> Option<Outcome> {
 
 /// One automatic update for the whole session: the idle tick and the hourly one can meet. Released on exit.
 fn lock() -> Option<std::fs::File> {
-    use std::os::fd::AsRawFd;
     let file = state::directory().join("fili-update/auto.lock");
     std::fs::create_dir_all(file.parent()?).ok()?;
     let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(file).ok()?;
-    // SAFETY: a valid descriptor, kept open as long as the lock is needed
-    (unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0).then_some(f)
+    // flock(LOCK_EX | LOCK_NB), held as long as the file is open
+    f.try_lock().is_ok().then_some(f)
 }
 
 /// Only the packages: the restricted ones are built, the distribution needs `bootstrap.sh`, the agents are fetched
@@ -293,6 +293,7 @@ pub fn tick(idle: bool, dry_run: bool, check: impl FnOnce() -> Report) -> Outcom
     let report = packages_only(check());
     if let Some(why) = report.sources.first().and_then(|s| s.error.clone()) {
         if !dry_run {
+            // Recorded and returned: two owners
             write_last(&Last { tried: state::epoch(), failed: Some(why.clone()), ..Default::default() });
         }
         return Outcome::Failed(why);
@@ -343,12 +344,12 @@ pub fn message(last: &Last) -> (String, String) {
         crate::i18n::tr("%1 updates installed").replace("%1", &n.to_string())
     };
     let shown = 5;
-    let mut body = last.updated.iter().take(shown).cloned().collect::<Vec<_>>().join(", ");
+    let mut body = last.updated.iter().take(shown).map(String::as_str).collect::<Vec<_>>().join(", ");
     if n > shown {
-        body += &format!(" (+{})", n - shown);
+        let _ = write!(body, " (+{})", n - shown);
     }
     if last.reboot {
-        body += &format!("\n{}", crate::i18n::tr("Restart the computer when convenient to finish."));
+        let _ = write!(body, "\n{}", crate::i18n::tr("Restart the computer when convenient to finish."));
     }
     (title, body)
 }

@@ -44,7 +44,7 @@ fn catalog() -> &'static HashMap<String, String> {
 // Flat JSON object {"key": "value", ...}; anything that is not a pair of strings is ignored
 fn parse(text: &str) -> HashMap<String, String> {
     let mut out = HashMap::new();
-    let mut it = text.chars().peekable();
+    let mut it = text.chars();
     let mut strings = Vec::new();
     while let Some(c) = it.next() {
         if c != '"' {
@@ -77,7 +77,7 @@ fn parse(text: &str) -> HashMap<String, String> {
 }
 
 pub fn tr(s: &str) -> &str {
-    catalog().get(s).map(String::as_str).unwrap_or(s)
+    catalog().get(s).map_or(s, String::as_str)
 }
 
 // XDG data directories: $XDG_DATA_HOME (default ~/.local/share), then $XDG_DATA_DIRS (default /usr/local/share:/usr/share)
