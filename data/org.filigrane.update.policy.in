@@ -18,4 +18,20 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">@HELPER@</annotate>
   </action>
+  <!-- Automatic updates: only `fili-update-helper auto-upgrade`. Asks an administrator like the action above, unless
+       the rule written by `fili-update-helper auto-consent on` (the user turned automatic updates on, with the password
+       of an administrator) lets this user through. -->
+  <action id="org.filigrane.update.auto">
+    <description>Install updates automatically</description>
+    <description xml:lang="fr">Installer les mises à jour automatiquement</description>
+    <message>Authentication is required to install updates</message>
+    <message xml:lang="fr">Une authentification est nécessaire pour installer les mises à jour</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@HELPER@</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">auto-upgrade</annotate>
+  </action>
 </policyconfig>

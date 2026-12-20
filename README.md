@@ -14,6 +14,8 @@ The same from a terminal:
     fili-update check --json      for programs
     fili-update apply             shows the list, asks, then installs (`--yes`: without asking)
     fili-update status            the last update: snapshot, failure, restart needed
+    fili-update channel [set NAME]  the update channel: stable (default), test or dev (docs/channels.md)
+    fili-update auto [on|off]     automatic updates, off by default (docs/automatic-updates.md)
 
 `apply` upgrades the packages through `fili-update-helper`, the only part run as root (`pkexec`, administrator
 password), with a snapper snapshot before and after when `/` has a snapper configuration. The password window, the

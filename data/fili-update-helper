@@ -3,17 +3,31 @@
 #
 #   fili-update-helper upgrade                        system upgrade, framed by two snapper snapshots when configured
 #   fili-update-helper local --repository=DIR... PKG  install packages built on this machine (restricted ones)
+#   fili-update-helper channel stable|test|dev        the xbps repository of Filigrane the machine follows
+#   fili-update-helper auto-consent on|off            the calling user turns automatic updates on or off
+#   fili-update-helper auto-upgrade                   `upgrade` for automatic updates (action org.filigrane.update.auto,
+#                                                     without a password for the users who turned them on)
 #
-# `upgrade` writes the output of xbps, plus lines starting with "@" for the caller.
+# `upgrade` writes the output of xbps, plus lines starting with "@" for the caller. See docs/channels.md and
+# docs/automatic-updates.md.
 conf=${SNAPPER_CONF:-/etc/snapper/configs/root}
+# Files written for the channels and the automatic updates; the overrides only work for tests, as a user
+channel_file=${FILI_UPDATE_CHANNEL_FILE:-/etc/xbps.d/05-fili-channel.conf}
+channels=${FILI_UPDATE_CHANNELS:-/usr/share/filigrane/channels.conf}
+consent=${FILI_UPDATE_CONSENT:-/var/lib/fili-update/auto-consent}
+rules=${FILI_UPDATE_RULES:-/etc/polkit-1/rules.d/50-fili-update-auto.rules}
 # As root, nothing of the environment of the caller is trusted
 if [ "$(id -u)" = 0 ]; then
     PATH=/usr/sbin:/usr/bin:/sbin:/bin
     conf=/etc/snapper/configs/root
+    channel_file=/etc/xbps.d/05-fili-channel.conf
+    channels=/usr/share/filigrane/channels.conf
+    consent=/var/lib/fili-update/auto-consent
+    rules=/etc/polkit-1/rules.d/50-fili-update-auto.rules
 fi
 export PATH LC_ALL=C
 
-usage() { echo "usage: fili-update-helper upgrade | local --repository=DIR... PKG" >&2; exit 2; }
+usage() { echo "usage: fili-update-helper upgrade | auto-upgrade | local --repository=DIR... PKG | channel stable|test|dev | auto-consent on|off" >&2; exit 2; }
 snap() { snapper --no-dbus -c root "$@"; }
 
 upgrade() {
@@ -61,8 +75,71 @@ install_local() {
     exec xbps-install -yu "$@" </dev/null
 }
 
+# The repository of a channel: channels.conf of the fili-repo package (`name url` per line), else the addresses of the
+# GitHub releases of the distribution. Stable is the repository of fili-repo itself (/etc/xbps.d/10-fili.conf).
+channel_url() {
+    url=
+    [ -r "$channels" ] && url="$(awk -v c="$1" '$1 == c && $2 ~ /^https:\/\// { print $2; exit }' "$channels")"
+    [ -n "$url" ] || url="https://github.com/filigrane-os/filigrane/releases/download/repo-$1"
+    echo "$url"
+}
+
+# Coming before 10-fili.conf, the repository of the channel wins for the packages it has; stable stays behind it for
+# the others. Going back to stable removes the file: xbps never downgrades by itself, the newer packages stay until
+# stable catches up.
+set_channel() {
+    case ${1:-} in stable | test | dev) ;; *) usage ;; esac
+    mkdir -p "${channel_file%/*}" || exit 1
+    if [ "$1" = stable ]; then
+        rm -f "$channel_file" || exit 1
+    else
+        tmp="$channel_file.new"
+        printf '# fili-update channel: %s\n# Written by fili-update-helper (Arrivage, fili-update channel set): do not edit.\nrepository=%s\n' \
+            "$1" "$(channel_url "$1")" > "$tmp" && chmod 644 "$tmp" && mv -f "$tmp" "$channel_file" || exit 1
+    fi
+    echo "@channel $1"
+}
+
+caller_uid() { echo "${PKEXEC_UID:-$(id -u)}"; }
+
+# The consent file (`uid login` per line, readable by all: fili-update reads it before trying) and the polkit rule
+# built from it, which lets the auto-upgrade action through without a password for these users only.
+set_consent() {
+    case ${1:-} in on | off) ;; *) usage ;; esac
+    uid="$(caller_uid)"
+    case $uid in '' | *[!0-9]*) usage ;; esac
+    login="$(getent passwd "$uid" | cut -d: -f1)"
+    case $login in '' | *[!a-z0-9_.-]*) echo "unknown user $uid" >&2; exit 1 ;; esac
+    mkdir -p "${consent%/*}" "${rules%/*}" || exit 1
+    tmp="$consent.new"
+    { [ -r "$consent" ] && awk -v u="$uid" '$1 != u' "$consent"; [ "$1" = on ] && echo "$uid $login"; } > "$tmp"
+    chmod 644 "$tmp" && mv -f "$tmp" "$consent" || exit 1
+    if [ -s "$consent" ]; then
+        users="$(awk '{ printf "%s\"%s\"", (NR > 1 ? ", " : ""), $2 }' "$consent")"
+        {
+            echo '// Written by fili-update-helper (Arrivage): automatic updates turned on by these users, without a password'
+            echo '// for them only and only for the auto-upgrade of the helper. "fili-update auto off" takes a user away.'
+            echo 'polkit.addRule(function (action, subject) {'
+            echo "    if (action.id == \"org.filigrane.update.auto\" && subject.local && [$users].indexOf(subject.user) >= 0)"
+            echo '        return polkit.Result.YES;'
+            echo '});'
+        } > "$rules.new" && chmod 644 "$rules.new" && mv -f "$rules.new" "$rules" || exit 1
+    else
+        rm -f "$consent" "$rules"
+    fi
+    echo "@auto $1"
+}
+
+consented() {
+    [ -r "$consent" ] && awk -v u="$(caller_uid)" '$1 == u { found = 1 } END { exit !found }' "$consent"
+}
+
 case ${1:-} in
     upgrade) [ $# = 1 ] || usage; upgrade ;;
+    # Polkit already checked its rule; the consent file is checked again in case the rule outlived it
+    auto-upgrade) [ $# = 1 ] || usage; consented || { echo "automatic updates are not turned on for this user" >&2; exit 77; }; upgrade ;;
     local) shift; install_local "$@" ;;
+    channel) [ $# = 2 ] || usage; set_channel "$2" ;;
+    auto-consent) [ $# = 2 ] || usage; set_consent "$2" ;;
     *) usage ;;
 esac

@@ -29,12 +29,21 @@ BarModule {
             }
         }
     }
+    // Automatic updates (docs/automatic-updates.md of the application): the hourly tick. It returns at once while they are
+    // off, not due, on battery or, by default, while the session is in use (swayidle gives the idle tick)
+    Process {
+        id: tick
+        command: ["fili-update", "auto", "tick"]
+    }
     Component.onCompleted: refresh()
     Timer {
         running: true
         repeat: true
         interval: 3600000
-        onTriggered: updates.refresh()
+        onTriggered: {
+            updates.refresh();
+            tick.running = true;
+        }
     }
     Connections {
         target: FiliShell

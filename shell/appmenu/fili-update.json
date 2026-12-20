@@ -4,6 +4,11 @@
   {
    "label": "About Arrivage",
    "exec": "fili-update ctl --pid %pid action about"
+  },
+  {
+   "label": "Settings…",
+   "exec": "fili-update ctl --pid %pid action settings",
+   "keys": "Ctrl+,"
   }
  ],
  "window": [
@@ -74,6 +79,17 @@
      "label": "Previous Update",
      "exec": "fili-update ctl --pid %pid action previous",
      "keys": "Up"
+    },
+    {
+     "sep": true
+    },
+    {
+     "label": "Update Channel…",
+     "exec": "fili-update ctl --pid %pid action channel"
+    },
+    {
+     "label": "Automatic Updates…",
+     "exec": "fili-update ctl --pid %pid action automatic-updates"
     }
    ]
   },
