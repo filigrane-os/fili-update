@@ -22,3 +22,11 @@ password), with a snapper snapshot before and after when `/` has a snapper confi
 helper and the polkit policy need `sudo make install` (`PREFIX=/usr` in a package).
 
 `FILIGRANE_DIR` names the clone of the distribution; without it, it is found from `~/.local/bin/fili-restricted`.
+
+## Weight
+
+Measured on each release, the window open and idle (resident memory, CPU averaged over 10 s).
+
+| Version | Window RAM (RSS) | CPU idle |
+|---|---|---|
+| 0.2.0 | 149 MB | 0.1 % |
