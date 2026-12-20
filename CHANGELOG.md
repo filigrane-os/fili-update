@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - Update channels: `fili-update channel [get|set stable|test|dev]` and Settings > Channel. The channel moves the xbps
   repository of Filigrane (`/etc/xbps.d/05-fili-channel.conf`, written by the helper) and the branch of a clean clone
