@@ -389,8 +389,8 @@ mod tests {
 
     #[test]
     fn consent_is_per_user() {
-        assert!(consented_in("1000 thomas\n1001 anne\n", 1001));
-        assert!(!consented_in("1000 thomas\n", 100));
+        assert!(consented_in("1000 alice\n1001 bob\n", 1001));
+        assert!(!consented_in("1000 alice\n", 100));
         assert!(!consented_in("", 1000));
     }
 
