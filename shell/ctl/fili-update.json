@@ -28,6 +28,19 @@
       "label": "About Arrivage"
     },
     {
+      "name": "settings",
+      "label": "Settings…",
+      "keys": "Ctrl+,"
+    },
+    {
+      "name": "channel",
+      "label": "Update Channel…"
+    },
+    {
+      "name": "automatic-updates",
+      "label": "Automatic Updates…"
+    },
+    {
       "name": "refresh",
       "label": "Check for Updates",
       "keys": "Ctrl+R"

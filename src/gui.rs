@@ -49,7 +49,7 @@ mod tests {
             .filter_map(|l| Some(l.split(':').next()?.split_whitespace().last()?.to_string()))
             .chain(["alpha".to_string()])
             .collect();
-        let text = read("qml/Main.qml");
+        let text = read("qml/Main.qml") + &read("qml/Settings.qml");
         for (i, _) in text.match_indices("FiliTheme.") {
             let name: String = text[i + 10..].chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
             assert!(defined.contains(&name), "FiliTheme.{name} is not defined");
@@ -60,7 +60,7 @@ mod tests {
     #[test]
     fn every_function_called_by_the_qml_is_exposed() {
         let bridge = read("src/bridge.rs");
-        let qml = read("qml/Main.qml");
+        let qml = read("qml/Main.qml") + &read("qml/Settings.qml");
         for object in ["Fili.", "up."] {
             for (i, _) in qml.match_indices(object) {
                 let name: String = qml[i + object.len()..].chars().take_while(|c| c.is_alphanumeric()).collect();

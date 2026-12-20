@@ -3,7 +3,7 @@
 // the installation (foldable), a footer: the anatomy of every fili-* window (app-window.md of the filigrane-ui skill).
 // The window changes nothing itself: it runs `fili-update check` and `apply` and shows what they say (src/bridge.rs).
 // Shortcuts: Ctrl+R check, Ctrl+Return update all, Up / Down line, Return release notes, Ctrl+C copy the name,
-// Ctrl+L details, Ctrl+W close.
+// Ctrl+L details, Ctrl+, settings (channel, automatic updates), Ctrl+W close.
 import QtQuick
 import QtQuick.Controls.Basic
 import Fili.Update
@@ -44,7 +44,7 @@ ApplicationWindow {
     readonly property bool attending: attentionOn && attentionText !== ""
     readonly property color onAccent: (0.299 * FiliTheme.accentColor.r + 0.587 * FiliTheme.accentColor.g + 0.114 * FiliTheme.accentColor.b) > 0.55 ? "#14181f" : "#ffffff"
     readonly property color tintHover: FiliTheme.alpha(onAccent, 0.2)
-    readonly property bool modal: confirm.visible || about.visible
+    readonly property bool modal: confirm.visible || about.visible || prefs.visible
     readonly property bool footerShown: showFooter || up.installing || up.problem !== "" || attending
     // What is left to the user after an installation: a restart, or the command that finishes the update of Filigrane
     readonly property string finishCommand: { const m = /To finish, run: (.+)/.exec(up.output); return m ? m[1] : ""; }
@@ -165,6 +165,9 @@ ApplicationWindow {
     // ---- Commands: the menu of the fili-bar and the assistant (fili-update ctl) ----------------------------------------
     readonly property var actions: ({
         "about": { on: () => true, run: () => about.show() },
+        "settings": { on: () => true, run: () => prefs.open("") },
+        "channel": { on: () => true, run: () => prefs.open("channel") },
+        "automatic-updates": { on: () => true, run: () => prefs.open("automatic") },
         "refresh": { on: () => !up.checking && !up.installing, run: () => up.check() },
         "update": { on: () => !win.modal && !up.checking && !up.installing && win.count > 0, run: () => win.askUpdate() },
         "next": { on: () => !win.modal, run: () => win.step(1) },
@@ -207,6 +210,7 @@ ApplicationWindow {
     }
 
     // ---- Shortcuts -----------------------------------------------------------------------------------------------
+    Shortcut { sequence: "Ctrl+,"; onActivated: win.runAction("settings") }
     Shortcut { sequence: "Ctrl+W"; onActivated: win.quit() }
     Shortcut { sequence: "Ctrl+Q"; onActivated: win.quit() }
     Shortcut { sequence: "Ctrl+R"; onActivated: win.runAction("refresh") }
@@ -293,8 +297,17 @@ ApplicationWindow {
                 ink: win.attending ? win.onAccent : FiliTheme.text
             }
             FiliIconButton {
-                id: refreshButton
+                id: settingsButton
                 anchors { right: liaButton.visible ? liaButton.left : windowButton.visible ? windowButton.left : parent.right; rightMargin: liaButton.visible || windowButton.visible ? FiliTheme.space3 : FiliTheme.margin; verticalCenter: parent.verticalCenter }
+                name: "settings"
+                tip: Fili.tr("Settings")
+                hint: "Ctrl+,"
+                ink: win.attending ? win.onAccent : FiliTheme.text
+                onClicked: win.runAction("settings")
+            }
+            FiliIconButton {
+                id: refreshButton
+                anchors { right: settingsButton.left; rightMargin: FiliTheme.space1; verticalCenter: parent.verticalCenter }
                 name: "refresh"
                 tip: Fili.tr("Check for updates")
                 hint: "Ctrl+R"
@@ -553,6 +566,7 @@ ApplicationWindow {
             tagline: Fili.tr("The updates of this computer")
             iconSource: "qrc:/qt/qml/Fili/Update/icons/fili-update.svg"
         }
+        Settings { id: prefs; up: up }
         FiliTooltip { id: tooltip }
     }
 }

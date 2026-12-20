@@ -13,7 +13,11 @@ fn main() {
         println!("cargo:rustc-env=FILI_UPDATE_GIT={}", String::from_utf8_lossy(&o.stdout).trim());
     }
     CxxQtBuilder::new_qml_module(
-        QmlModule::new("Fili.Update").qml_files(["qml/Main.qml"]).depend("Fili.UI").depend("QtQuick").depend("QtQuick.Controls"),
+        QmlModule::new("Fili.Update")
+            .qml_files(["qml/Main.qml", "qml/Settings.qml"])
+            .depend("Fili.UI")
+            .depend("QtQuick")
+            .depend("QtQuick.Controls"),
     )
     // Fonts of the interface travel with the binary: the application looks the same on any distribution
     .qrc_resources([

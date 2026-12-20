@@ -115,6 +115,12 @@ pub mod qobject {
         #[qproperty(QString, output, READ, NOTIFY = changed)]
         // Why the last installation or check failed, empty when it did not
         #[qproperty(QString, problem, READ, NOTIFY = changed)]
+        // Answer of `channel get --json`: {channel, branch, expected, mismatch}
+        #[qproperty(QString, channel, READ, NOTIFY = changed)]
+        // Answer of `auto status --json`: {on, enabled, consented, frequency, idle, on_battery, notify, last}
+        #[qproperty(QString, automatic, READ, NOTIFY = changed)]
+        // A setting is being changed (the password window of a channel or of the automatic updates may be open)
+        #[qproperty(bool, configuring, READ, NOTIFY = changed)]
         type Updates = super::UpdatesRust;
 
         #[qsignal]
@@ -130,6 +136,17 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "publishContext"]
         fn publish_context(self: &Updates, state: &QString);
+        // `channel set NAME`, `auto on|off`, `auto set KEY VALUE`, then the settings are read again; `problem` says why
+        // a change did not happen
+        #[qinvokable]
+        #[cxx_name = "setChannel"]
+        fn set_channel(self: Pin<&mut Updates>, name: &QString);
+        #[qinvokable]
+        #[cxx_name = "setAutomatic"]
+        fn set_automatic(self: Pin<&mut Updates>, on: bool);
+        #[qinvokable]
+        #[cxx_name = "setAutomaticOption"]
+        fn set_automatic_option(self: Pin<&mut Updates>, key: &QString, value: &QString);
     }
 
     impl cxx_qt::Initialize for Fili {}
@@ -434,6 +451,9 @@ pub struct UpdatesRust {
     total: f64,
     output: QString,
     problem: QString,
+    channel: QString,
+    automatic: QString,
+    configuring: bool,
 }
 
 impl Default for UpdatesRust {
@@ -449,14 +469,33 @@ impl Default for UpdatesRust {
             total: 0.0,
             output: QString::default(),
             problem: QString::default(),
+            channel: QString::from("null"),
+            automatic: QString::from("null"),
+            configuring: false,
         }
     }
+}
+
+/// The last line a command wrote on standard error, its reason for not doing what was asked
+fn failure(out: &std::process::Output) -> Option<String> {
+    if out.status.success() {
+        return None;
+    }
+    let err = String::from_utf8_lossy(&out.stderr);
+    let line = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").to_string();
+    Some(line.split_once(": ").map_or(line.clone(), |(_, why)| why.to_string()))
 }
 
 impl cxx_qt::Initialize for qobject::Updates {
     fn initialize(mut self: Pin<&mut Self>) {
         if let Some(status) = answer(&["status", "--json"]) {
             self.as_mut().rust_mut().status = QString::from(&status);
+        }
+        if let Some(channel) = answer(&["channel", "get", "--json"]) {
+            self.as_mut().rust_mut().channel = QString::from(&channel);
+        }
+        if let Some(automatic) = answer(&["auto", "status", "--json"]) {
+            self.as_mut().rust_mut().automatic = QString::from(&automatic);
         }
     }
 }
@@ -559,6 +598,61 @@ impl qobject::Updates {
 
     pub fn publish_context(&self, state: &QString) {
         context::publish(&state.to_string());
+    }
+
+    pub fn set_channel(self: Pin<&mut Self>, name: &QString) {
+        self.configure(vec!["channel".into(), "set".into(), name.to_string()]);
+    }
+
+    pub fn set_automatic(self: Pin<&mut Self>, on: bool) {
+        self.configure(vec!["auto".into(), if on { "on" } else { "off" }.into()]);
+    }
+
+    pub fn set_automatic_option(self: Pin<&mut Self>, key: &QString, value: &QString) {
+        self.configure(vec!["auto".into(), "set".into(), key.to_string(), value.to_string()]);
+    }
+
+    /// Runs one command that changes a setting, out of the interface thread (it can wait for a password), then reads
+    /// the settings again. A channel brings other updates: they are checked again too.
+    fn configure(mut self: Pin<&mut Self>, args: Vec<String>) {
+        if self.configuring || self.installing {
+            return;
+        }
+        {
+            let mut state = self.as_mut().rust_mut();
+            state.configuring = true;
+            state.problem = QString::default();
+        }
+        self.as_mut().changed();
+        let qt = self.qt_thread();
+        std::thread::spawn(move || {
+            let words: Vec<&str> = args.iter().map(String::as_str).collect();
+            let problem = match itself(&words).stdin(std::process::Stdio::null()).output() {
+                Ok(out) => failure(&out),
+                Err(e) => Some(e.to_string()),
+            };
+            let channel = answer(&["channel", "get", "--json"]);
+            let automatic = answer(&["auto", "status", "--json"]);
+            let recheck = words[0] == "channel" && problem.is_none();
+            let _ = qt.queue(move |mut u| {
+                let mut state = u.as_mut().rust_mut();
+                state.configuring = false;
+                if let Some(why) = problem {
+                    log::warn!("setting not changed: {why}");
+                    state.problem = QString::from(&why);
+                }
+                if let Some(channel) = channel {
+                    state.channel = QString::from(&channel);
+                }
+                if let Some(automatic) = automatic {
+                    state.automatic = QString::from(&automatic);
+                }
+                u.as_mut().changed();
+                if recheck {
+                    u.check();
+                }
+            });
+        });
     }
 }
 

@@ -31,9 +31,12 @@ pub struct Context {
     pub clone: Option<PathBuf>,
     /// Writes `@progress` lines for the window
     pub progress: bool,
+    /// An automatic update (src/auto.rs): the helper's `auto-upgrade`, which polkit lets through without a password once
+    /// the user turned automatic updates on
+    pub automatic: bool,
 }
 
-fn helper() -> PathBuf {
+pub fn helper() -> PathBuf {
     if let Some(path) = std::env::var_os("FILI_UPDATE_HELPER") {
         return path.into();
     }
@@ -41,7 +44,7 @@ fn helper() -> PathBuf {
     if system.exists() { system.into() } else { "/usr/local/libexec/fili-update-helper".into() }
 }
 
-fn pkexec() -> std::ffi::OsString {
+pub fn pkexec() -> std::ffi::OsString {
     std::env::var_os("FILI_UPDATE_PKEXEC").unwrap_or_else(|| "pkexec".into())
 }
 
@@ -92,9 +95,10 @@ enum Upgrade {
     Failed(&'static str, Vec<String>),
 }
 
-fn upgrade(items: &[Item], total: usize, show: bool, snapshot: &mut Option<u32>) -> Upgrade {
+fn upgrade(items: &[Item], total: usize, show: bool, automatic: bool, snapshot: &mut Option<u32>) -> Upgrade {
     let mut tracker = Tracker::new(items, total);
-    let child = Command::new(pkexec()).arg(helper()).arg("upgrade").stdout(Stdio::piped()).spawn();
+    let verb = if automatic { "auto-upgrade" } else { "upgrade" };
+    let child = Command::new(pkexec()).arg(helper()).arg(verb).stdout(Stdio::piped()).spawn();
     let mut child = match child {
         Ok(child) => child,
         Err(e) => return Upgrade::Failed("the update could not be started", vec![e.to_string()]),
@@ -166,7 +170,7 @@ pub fn apply(report: &Report, context: &Context) -> bool {
     let mut failures: Vec<&str> = Vec::new();
 
     if let Some(packages) = source(report, "packages") {
-        match upgrade(&packages.items, packages.pending(), context.progress, &mut last.snapshot) {
+        match upgrade(&packages.items, packages.pending(), context.progress, context.automatic, &mut last.snapshot) {
             Upgrade::Done => last.reboot = packages.items.iter().any(|i| i.reboot),
             Upgrade::Refused => {
                 warn!("Authentication refused: nothing was changed");
