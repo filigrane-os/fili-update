@@ -85,7 +85,7 @@ fn free() -> Option<u64> {
 }
 
 pub fn enough_space(report: &Report, free: u64) -> bool {
-    free >= report.download + report.disk_delta.max(0) as u64 + MARGIN
+    free >= report.download + report.disk_delta.max(0).unsigned_abs() + MARGIN
 }
 
 enum Upgrade {
@@ -124,12 +124,11 @@ fn upgrade(items: &[Item], total: usize, show: bool, automatic: bool, snapshot: 
             if progress(&line) {
                 continue;
             }
-            match done(&line) {
-                Some(_) => {
-                    count += 1;
-                    say!("[{count}/{total}] {line}");
-                }
-                None => say!("{line}"),
+            if done(&line).is_some() {
+                count += 1;
+                say!("[{count}/{total}] {line}");
+            } else {
+                say!("{line}");
             }
             log.push(line);
             if log.len() > LOG_LINES {

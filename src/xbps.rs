@@ -37,7 +37,7 @@ pub fn parse_pkgdb(text: &str) -> HashMap<String, Installed> {
                 match field {
                     "pkgver" => {
                         if let Some((_, v)) = value(tag, "string").and_then(split_pkgver) {
-                            entry.version = v.to_owned();
+                            v.clone_into(&mut entry.version);
                         }
                     }
                     "installed_size" => entry.size = value(tag, "integer").and_then(|n| n.parse().ok()).unwrap_or(0),
@@ -87,15 +87,20 @@ fn item(line: &str, installed: &HashMap<String, Installed>) -> Option<Item> {
     let mut sizes = words.skip(2).map(|w| w.parse::<u64>().ok());
     let (size, download) = (sizes.next().flatten(), sizes.next().flatten());
     let old = installed.get(name);
-    let old_size = old.map_or(0, |o| o.size) as i64;
+    let old_size = i64::try_from(old.map_or(0, |o| o.size)).unwrap_or(i64::MAX);
     let remove = action == Action::Remove;
+    // The version and home page are copied out of the package database, which is only borrowed
     Some(Item {
         name: name.to_owned(),
         current: old.map(|o| o.version.clone()),
         new: (!remove).then(|| version.to_owned()),
         action: Some(action),
         download: download.filter(|_| !remove),
-        disk_delta: if remove { Some(-old_size) } else { size.map(|s| s as i64 - old_size) },
+        disk_delta: if remove {
+            Some(-old_size)
+        } else {
+            size.map(|s| i64::try_from(s).unwrap_or(i64::MAX).saturating_sub(old_size))
+        },
         homepage: (!remove).then(|| release_notes(name, version)).flatten().or_else(|| old.and_then(|o| o.homepage.clone())),
         reboot: needs_reboot(name),
     })

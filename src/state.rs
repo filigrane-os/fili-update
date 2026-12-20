@@ -50,7 +50,7 @@ pub fn read() -> Option<Last> {
 pub fn write(last: &Last) {
     let file = file();
     let text = serde_json::to_string(last).expect("plain data");
-    if let Err(e) = std::fs::create_dir_all(file.parent().expect("has a parent")).and_then(|_| std::fs::write(&file, text)) {
+    if let Err(e) = std::fs::create_dir_all(file.parent().expect("has a parent")).and_then(|()| std::fs::write(&file, text)) {
         eprintln!("fili-update: {}: {e}", file.display());
     }
 }

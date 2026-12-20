@@ -20,7 +20,7 @@ pub fn record(message: &str, log: &[String]) {
     });
     let dir = state::directory().join("incidents");
     let file = dir.join(format!("{id}.json"));
-    if std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(file, incident.to_string())).is_ok() {
+    if std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(file, incident.to_string())).is_ok() {
         let _ = Command::new("fili-incident").args(["notify", &id]).spawn();
     }
 }
