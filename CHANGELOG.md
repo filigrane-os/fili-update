@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- fili-ui 0.42.1 (from 0.40.0): the kit the other Filigrane applications ship with; nothing in Arrivage changes on screen.
+
 ## 0.3.0
 
 - Its pane in Réglages: `shell/settings/updates.toml` (channel, automatic updates), installed in
