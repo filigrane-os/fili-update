@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- Its pane in Réglages: `shell/settings/updates.toml` (channel, automatic updates), installed in
+  `/usr/share/filigrane/shell/settings/`, replaces the Updates section of the shell's own settings page.
+- Rust rules: clippy pedantic in `make check`, unsafe code only in `src/sys.rs` and the Qt bridge; the automatic-update
+  lock uses `File::try_lock`, the inotify descriptor is owned, the incident log copies only its last 200 lines.
+
 ## 0.2.0
 
 - Update channels: `fili-update channel [get|set stable|test|dev]` and Settings > Channel. The channel moves the xbps
