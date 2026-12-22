@@ -29,4 +29,5 @@ Measured on each release, the window open and idle (resident memory, CPU average
 
 | Version | Window RAM (RSS) | CPU idle |
 |---|---|---|
+| 0.3.0 | 149 MiB (PSS 67 MiB, private 37 MiB; 2026-12-22) | 0.1 % |
 | 0.2.0 | 149 MB | 0.1 % |
