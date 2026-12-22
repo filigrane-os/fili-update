@@ -30,6 +30,7 @@ test: build
 	python3 -I scripts/check-i18n.py
 	python3 -I scripts/check-shell-menu.py
 	python3 -I scripts/fili-api-lint --app .
+	python3 -I scripts/fili-settings-lint --app .
 
 check:
 	$(CARGO) fmt --check
@@ -55,7 +56,7 @@ uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/fili-update $(DESTDIR)$(BINDIR)/arrivage $(DESTDIR)$(LIBEXECDIR)/fili-update-helper
 	rm -f $(DESTDIR)$(DATADIR)/polkit-1/actions/org.filigrane.update.policy
 	rm -f $(DESTDIR)$(DATADIR)/applications/fili-update.desktop $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/fili-update.svg
-	rm -f $(DESTDIR)$(DATADIR)/filigrane/shell/ctl/fili-update.json $(DESTDIR)$(DATADIR)/filigrane/shell/appmenu/fili-update.json $(DESTDIR)$(DATADIR)/filigrane/shell/lia/fili-update.md $(DESTDIR)$(DATADIR)/filigrane/shell/firewall/fili-update.toml
+	rm -f $(DESTDIR)$(DATADIR)/filigrane/shell/ctl/fili-update.json $(DESTDIR)$(DATADIR)/filigrane/shell/appmenu/fili-update.json $(DESTDIR)$(DATADIR)/filigrane/shell/lia/fili-update.md $(DESTDIR)$(DATADIR)/filigrane/shell/firewall/fili-update.toml $(DESTDIR)$(DATADIR)/filigrane/shell/settings/updates.toml
 	for f in module.toml UpdatesModule.qml UpdatesPanel.qml i18n/fr.json; do rm -f $(DESTDIR)$(DATADIR)/filigrane/shell/fili-bar/updates/$$f; done
 	-rmdir $(DESTDIR)$(DATADIR)/filigrane/shell/fili-bar/updates/i18n $(DESTDIR)$(DATADIR)/filigrane/shell/fili-bar/updates
 	for f in LICENSE licenses/*; do rm -f $(DESTDIR)$(DATADIR)/licenses/fili-update/$$(basename $$f); done

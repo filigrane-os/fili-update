@@ -1,0 +1,109 @@
+# The Updates pane of Réglages (fili-settings), declared by Arrivage: it replaces the built-in pane of the same id. Format:
+# "Settings" in docs/api.md of the distribution; checked by scripts/fili-settings-lint (make check).
+v = 1
+name = "Updates"
+name_fr = "Mises à jour"
+icon = "download"
+category = "system"
+keywords = ["update", "channel", "stable", "test", "automatic", "Arrivage"]
+keywords_fr = ["mise à jour", "canal", "stable", "test", "automatique", "Arrivage"]
+program = "fili-update"
+open = "fili-update"
+open_label = "Open Arrivage"
+open_label_fr = "Ouvrir Arrivage"
+
+[[row]]
+id = "channel"
+kind = "radio"
+section = "Update Channel"
+section_fr = "Canal de mise à jour"
+note = "Which versions of Filigrane this computer receives. Changing it asks for an administrator password."
+note_fr = "Les versions de Filigrane que reçoit cet ordinateur. Le changer demande un mot de passe administrateur."
+get = "fili-update channel get --json"
+key = "channel"
+set = "fili-update channel set %v"
+values = [
+    { value = "stable", label = "Stable", note = "Released versions, tested first on the other channels. Recommended.", note_fr = "Les versions publiées, d'abord testées sur les autres canaux. Recommandé." },
+    { value = "test", label = "Test", note = "The next versions, a few days before stable, to try them and report problems.", note_fr = "Les prochaines versions, quelques jours avant stable, pour les essayer et signaler les problèmes." },
+    { value = "dev", label = "Development", label_fr = "Développement", note = "Every change as soon as it is made. Things can break.", note_fr = "Chaque changement dès qu'il est fait. Des choses peuvent casser." },
+]
+
+[[row]]
+id = "mismatch"
+kind = "note"
+section = "Update Channel"
+section_fr = "Canal de mise à jour"
+get = "fili-update channel get --json"
+key = "mismatch"
+warn = true
+
+[[row]]
+id = "auto"
+kind = "switch"
+section = "Automatic Updates"
+section_fr = "Mises à jour automatiques"
+label = "Install updates automatically"
+label_fr = "Installer les mises à jour automatiquement"
+note = "Turning this on asks for an administrator password once. The computer never restarts by itself."
+note_fr = "L'activer demande une fois un mot de passe administrateur. L'ordinateur ne redémarre jamais tout seul."
+get = "fili-update auto status --json"
+key = "on"
+set = "fili-update auto %v"
+
+[[row]]
+id = "frequency"
+kind = "select"
+section = "Automatic Updates"
+section_fr = "Mises à jour automatiques"
+when = "auto"
+label = "Frequency"
+label_fr = "Fréquence"
+get = "fili-update auto status --json"
+key = "frequency"
+set = "fili-update auto set frequency %v"
+values = [
+    { value = "daily", label = "Every day", label_fr = "Chaque jour" },
+    { value = "weekly", label = "Every week", label_fr = "Chaque semaine" },
+]
+
+[[row]]
+id = "idle"
+kind = "switch"
+section = "Automatic Updates"
+section_fr = "Mises à jour automatiques"
+when = "auto"
+label = "Only while the computer is not in use"
+label_fr = "Seulement quand l'ordinateur n'est pas utilisé"
+get = "fili-update auto status --json"
+key = "idle"
+set = "fili-update auto set idle %v"
+on = "true"
+off = "false"
+
+[[row]]
+id = "on-battery"
+kind = "switch"
+section = "Automatic Updates"
+section_fr = "Mises à jour automatiques"
+when = "auto"
+label = "Also on battery"
+label_fr = "Aussi sur batterie"
+get = "fili-update auto status --json"
+key = "on_battery"
+set = "fili-update auto set on_battery %v"
+on = "true"
+off = "false"
+
+[[row]]
+id = "notify"
+kind = "switch"
+section = "Automatic Updates"
+section_fr = "Mises à jour automatiques"
+when = "auto"
+label = "Notify me of what was installed"
+label_fr = "Me prévenir de ce qui a été installé"
+get = "fili-update auto status --json"
+key = "notify"
+set = "fili-update auto set notify %v"
+on = "true"
+off = "false"
