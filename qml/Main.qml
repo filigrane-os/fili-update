@@ -233,6 +233,7 @@ ApplicationWindow {
         // ---- Header ---------------------------------------------------------------------------------------------------
         Rectangle {
             id: toolbar
+            FiliWindowDecor {}
             width: parent.width
             height: win.showHeader ? FiliTheme.toolbarHeight : 0
             visible: win.showHeader
