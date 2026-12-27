@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+- Themes may bring ornaments ([decor] of the theme file, see the noel theme): snow, a frame and figures around the window, in the sidebar, on dialogs and buttons. A window that is already open takes them, and gives them back, when the theme changes. Nothing changes under a theme without them (fili-ui kit v0.43.1).
+
 ## 0.3.1
 
 - fili-ui 0.42.1 (from 0.40.0): the kit the other Filigrane applications ship with; nothing in Arrivage changes on screen.
