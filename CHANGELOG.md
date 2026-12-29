@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0
+
+- After an update of Filigrane, `bootstrap.sh` is only asked for when the changes need it, with the option that covers
+  them (`--fili-shell`, `--dotfiles-only`, `--apps`): nothing to run for documentation, tests, or the new version of an
+  application that its package already brought.
+- The list: applications first, by their name and icon, then the system; the new version stands out from the old one, a
+  package that needs a restart says so, each section gives its size.
+- While the updates are installed, their progress is under the header, the width of the window; the same place then says
+  what is left to do, one line each.
+
 ## 0.4.0
 
 - Themes may bring ornaments ([decor] of the theme file, see the noel theme): snow, a frame and figures around the window, in the sidebar, on dialogs and buttons. A window that is already open takes them, and gives them back, when the theme changes. Nothing changes under a theme without them (fili-ui kit v0.43.1).

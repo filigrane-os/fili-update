@@ -3,7 +3,7 @@
 use crate::progress::Tracker;
 use crate::report::Item;
 use crate::report::{Report, Source};
-use crate::{incident, state};
+use crate::{distro, finish, incident, state};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -200,15 +200,16 @@ pub fn apply(report: &Report, context: &Context) -> bool {
         }
     }
     if let (Some(distro), Some(dir)) = (source(report, "distribution"), &context.clone) {
-        match &distro.blocked {
-            Some(why) => say!("Filigrane not updated: {why}"),
-            None => {
-                if succeeds(Command::new("git").arg("-C").arg(dir).args(["pull", "--ff-only"])) {
-                    say!("Filigrane fetched. To finish, run: {}", dir.join("bootstrap.sh").display());
-                } else {
-                    failures.push("Filigrane");
-                }
-            }
+        let old = distro::head(dir).unwrap_or_default();
+        if let Some(why) = &distro.blocked {
+            say!("Filigrane not updated: {why}");
+        } else if !succeeds(Command::new("git").arg("-C").arg(dir).args(["pull", "--ff-only"])) {
+            failures.push("Filigrane");
+        } else if let Some(options) = distro::left_to_do(dir, &old, &finish::packaged) {
+            // The window reads the command after "To finish, run: " (qml/Main.qml)
+            say!("Filigrane fetched. To finish, run: {}{options}", dir.join("bootstrap.sh").display());
+        } else {
+            say!("Filigrane updated");
         }
     }
     if source(report, "agents").is_some() && !succeeds(Command::new("fili-ai").arg("update")) {

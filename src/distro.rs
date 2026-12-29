@@ -1,7 +1,7 @@
 //! The distribution itself, a git clone: one item per commit not yet pulled.
 
 use crate::report::{Action, Item, Source};
-use crate::run;
+use crate::{finish, run};
 use std::path::Path;
 use std::process::Command;
 
@@ -49,6 +49,19 @@ fn read(dir: &Path, refresh: bool, source: &mut Source) -> Result<(), String> {
     Ok(())
 }
 
+pub fn head(dir: &Path) -> Result<String, String> {
+    Ok(git(dir, &["rev-parse", "HEAD"])?.trim().to_owned())
+}
+
+/// What to run after a pull that started at the commit `old`: the options of `bootstrap.sh`, `None` for nothing.
+pub fn left_to_do(dir: &Path, old: &str, packaged: &dyn Fn(&str) -> bool) -> Option<&'static str> {
+    match git(dir, &["diff", "--name-status", "--no-renames", "-z", old, "HEAD"]) {
+        Ok(changes) => finish::options(&changes, packaged),
+        // Unknown changes: all of it
+        Err(_) => Some(""),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -58,6 +71,28 @@ mod tests {
         git(dir, &["add", "file"]).unwrap();
         let who = ["-c", "user.name=test", "-c", "user.email=test@example.org", "-c", "commit.gpgsign=false"];
         git(dir, &[&who[..], &["commit", "--quiet", "-m", subject]].concat()).unwrap();
+    }
+
+    #[test]
+    fn what_a_pull_leaves_to_do() {
+        let dir = std::env::temp_dir().join(format!("fili-update-left-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        git(&dir, &["init", "--quiet"]).unwrap();
+        let who = ["-c", "user.name=test", "-c", "user.email=test@example.org", "-c", "commit.gpgsign=false"];
+        let change = |path: &str| {
+            let old = head(&dir).unwrap_or_default();
+            std::fs::create_dir_all(dir.join(path).parent().unwrap()).unwrap();
+            std::fs::write(dir.join(path), path).unwrap();
+            git(&dir, &["add", "."]).unwrap();
+            git(&dir, &[&who[..], &["commit", "--quiet", "-m", path]].concat()).unwrap();
+            left_to_do(&dir, &old, &|_| true)
+        };
+        assert_eq!(change("first"), Some(""), "no commit to compare with");
+        assert_eq!(change("docs/bar.md"), None);
+        assert_eq!(change("apps/fili-notes/upstream"), None);
+        assert_eq!(change("dotfiles/config/quickshell/é x.qml"), Some(" --fili-shell"));
+        assert_eq!(change("packages/base.txt"), Some(""));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

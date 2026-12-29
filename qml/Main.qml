@@ -1,6 +1,6 @@
 // Window of Arrivage (fili-update): the pending updates of this machine, by source, and one button that installs them all.
-// Header (Update All, title, refresh, window buttons), the list, a band when something is left to do (restart), the output of
-// the installation (foldable), a footer: the anatomy of every fili-* window (app-window.md of the filigrane-ui skill).
+// Header (Update All, title, refresh, window buttons), a band while the updates are installed and when something is left to do
+// (restart), the list (applications by name and icon, then the rest), the output of the installation (foldable), a footer: the anatomy of every fili-* window (app-window.md of the filigrane-ui skill).
 // The window changes nothing itself: it runs `fili-update check` and `apply` and shows what they say (src/bridge.rs).
 // Shortcuts: Ctrl+R check, Ctrl+Return update all, Up / Down line, Return release notes, Ctrl+C copy the name,
 // Ctrl+L details, Ctrl+, settings (channel, automatic updates), Ctrl+W close.
@@ -48,10 +48,7 @@ ApplicationWindow {
     readonly property bool footerShown: showFooter || up.installing || up.problem !== "" || attending
     // What is left to the user after an installation: a restart, or the command that finishes the update of Filigrane
     readonly property string finishCommand: { const m = /To finish, run: (.+)/.exec(up.output); return m ? m[1] : ""; }
-    readonly property string leftToDo: [
-        status && status.restart ? Fili.tr("Restart the computer to finish the update.") : "",
-        finishCommand !== "" ? Fili.tr("To finish updating Filigrane, run: %1").replace("%1", finishCommand) : ""
-    ].filter(t => t !== "").join("  ")
+    readonly property bool restartNeeded: status !== null && status.restart === true
 
     function sourceTitle(id) {
         return id === "packages" ? Fili.tr("Packages") : id === "restricted" ? Fili.tr("Restricted packages")
@@ -62,20 +59,53 @@ ApplicationWindow {
         const f = (v, d) => sign + Number(v).toLocaleString(Qt.locale(), "f", d);
         return n >= 1e9 ? f(n / 1e9, 1) + " " + Fili.tr("GB") : n >= 1e6 ? f(n / 1e6, 1) + " " + Fili.tr("MB") : n >= 1e3 ? f(n / 1e3, 0) + " " + Fili.tr("kB") : f(n, 0) + " " + Fili.tr("B");
     }
+    // Without the revision of the package: "0.15.0_18" is 0.15.0
+    function bare(version) { return version.replace(/_\d+$/, ""); }
+    // "6.10.2_1" and "6.10.2_2" only differ by their revision: it stays
+    function versions(old, next) {
+        return bare(old) !== bare(next) ? [bare(old), bare(next)] : [old, next];
+    }
+    function itemRow(source, i, app) {
+        const commit = source === "distribution";
+        let from = "", to = i.new || "", state = "";
+        if (i.action === "remove") {
+            from = bare(i.current || "");
+            state = Fili.tr("Removed");
+        } else if (i.action === "install" && !commit) {
+            to = bare(to);
+            state = Fili.tr("New");
+        } else if (!commit && i.current) {
+            [from, to] = versions(i.current, to);
+        }
+        if (i.action === "hold")
+            state = Fili.tr("Held");
+        else if (i.reboot)
+            state = Fili.tr("Restart");
+        return { kind: "item", source: source, name: i.name, label: app ? app.name : i.name, icon: app && app.icon ? app.icon : "", commit: commit,
+                 from: from, to: to, state: state, version: [from, to].filter(v => v !== "").join(" → "),
+                 bytes: i.download || 0, download: i.download && i.action !== "hold" ? size(i.download) : "", homepage: i.homepage || "", held: i.action === "hold" };
+    }
     function listRows(r) {
         const out = [];
+        const section = (title, items) => {
+            if (items.length === 0)
+                return;
+            const bytes = items.reduce((sum, i) => sum + (i.download !== "" ? i.bytes : 0), 0);
+            out.push({ kind: "section", title: title, count: items.filter(i => !i.held).length, download: bytes > 0 ? size(bytes) : "" });
+            out.push(...items);
+        };
         for (const s of r ? r.sources : []) {
             if (s.items.length === 0 && !s.error)
                 continue;
-            out.push({ kind: "section", title: sourceTitle(s.id) });
-            for (const i of s.items) {
-                const commit = s.id === "distribution";
-                const version = commit ? (i.new || "")
-                    : i.action === "remove" ? Fili.tr("%1, removed").replace("%1", i.current || "")
-                    : i.action === "install" ? Fili.tr("%1, new").replace("%1", i.new || "")
-                    : (i.current || "?") + " → " + (i.new || "");
-                out.push({ kind: "item", source: s.id, name: i.name, version: i.action === "hold" ? Fili.tr("%1, held").replace("%1", version) : version,
-                           download: i.download ? size(i.download) : "", homepage: i.homepage || "", reboot: i.reboot });
+            const items = s.items.map(i => itemRow(s.id, i, s.id === "distribution" ? null : JSON.parse(Fili.packageApp(i.name))));
+            // What the user knows by name comes before the libraries and the kernel
+            if (s.id === "packages" && items.some(i => i.icon !== "")) {
+                section(Fili.tr("Applications"), items.filter(i => i.icon !== ""));
+                section(Fili.tr("System"), items.filter(i => i.icon === ""));
+            } else if (items.length > 0) {
+                section(sourceTitle(s.id), items);
+            } else {
+                out.push({ kind: "section", title: sourceTitle(s.id), count: 0, download: "" });
             }
             if (s.blocked)
                 out.push({ kind: "note", text: Fili.tr("Not installed from here: %1").replace("%1", s.blocked), error: false });
@@ -224,6 +254,39 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+L"; onActivated: win.runAction("debug") }
     Shortcut { sequence: "Ctrl+Shift+W"; enabled: win.windowButtons; onActivated: win.runAction("window-actions") }
 
+    component BandText: Text {
+        elide: Text.ElideRight
+        textFormat: Text.PlainText
+        font.family: FiliTheme.font
+        font.pixelSize: FiliTheme.size
+        color: FiliTheme.text
+    }
+    // One thing left to do: an icon, a sentence, the command under it; a button sits at the right of the line
+    component BandLine: Item {
+        id: line
+        property string icon
+        property string text
+        property string detail
+        readonly property real buttonWidth: children.length > 2 ? children[2].width + FiliTheme.space4 : 0
+        width: parent.width
+        height: Math.max(lineTexts.height, FiliTheme.sideRowHeight)
+        FiliIcon { anchors.verticalCenter: parent.verticalCenter; name: line.icon; size: FiliTheme.iconSize; color: FiliTheme.warning }
+        Column {
+            id: lineTexts
+            anchors { left: parent.left; leftMargin: FiliTheme.iconSize + FiliTheme.space3; right: parent.right; rightMargin: line.buttonWidth; verticalCenter: parent.verticalCenter }
+            BandText { width: parent.width; wrapMode: Text.Wrap; text: line.text }
+            BandText { width: parent.width; visible: line.detail !== ""; elide: Text.ElideMiddle; text: line.detail; font.family: FiliTheme.mono; font.pixelSize: FiliTheme.sizeSmall; color: FiliTheme.textSecondary }
+        }
+    }
+    component Cell: Text {
+        anchors.verticalCenter: parent.verticalCenter
+        elide: Text.ElideRight
+        textFormat: Text.PlainText
+        font.family: FiliTheme.mono
+        font.pixelSize: FiliTheme.sizeSmall
+        color: FiliTheme.textSecondary
+    }
+
     // Everything that is drawn sits in one item, so that a picture of the window can be taken (--shot)
     Item {
         id: scene
@@ -317,33 +380,66 @@ ApplicationWindow {
             }
         }
 
-        // ---- What is left to do ---------------------------------------------------------------------------------------
+        // ---- The installation, then what is left to do ----------------------------------------------------------------
         Rectangle {
             id: band
             anchors.top: toolbar.bottom
             width: parent.width
-            visible: win.leftToDo !== ""
-            height: visible ? bandText.implicitHeight + 2 * FiliTheme.space2 : 0
+            visible: up.installing || win.restartNeeded || win.finishCommand !== ""
+            height: visible ? bandLines.height + 2 * FiliTheme.space3 : 0
             color: FiliTheme.surface
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: FiliTheme.borderWidth; color: FiliTheme.divider }
-            Text {
-                id: bandText
-                anchors { left: parent.left; leftMargin: FiliTheme.margin; right: copyCommand.visible ? copyCommand.left : parent.right; rightMargin: copyCommand.visible ? FiliTheme.space3 : FiliTheme.margin; verticalCenter: parent.verticalCenter }
-                wrapMode: Text.Wrap
-                text: win.leftToDo
-                font.family: FiliTheme.font
-                font.pixelSize: FiliTheme.size
-                font.weight: FiliTheme.weightAccent
-                color: FiliTheme.warning
+            Column {
+                id: bandLines
+                anchors { left: parent.left; leftMargin: FiliTheme.margin; right: parent.right; rightMargin: FiliTheme.margin; verticalCenter: parent.verticalCenter }
+                spacing: FiliTheme.space3
+                Column {
+                    id: progress
+                    readonly property bool unknown: up.phase === "" || up.phase === "other"
+                    visible: up.installing
+                    width: parent.width
+                    spacing: FiliTheme.space2
+                    Item {
+                        width: parent.width
+                        height: progressLabel.height
+                        BandText {
+                            id: progressLabel
+                            anchors { left: parent.left; right: percent.left; rightMargin: FiliTheme.space3 }
+                            text: win.progressText()
+                        }
+                        Text {
+                            id: percent
+                            anchors { right: parent.right; baseline: progressLabel.baseline }
+                            text: progress.unknown ? "" : Math.floor(up.fraction * 100) + " %"
+                            font.family: FiliTheme.mono
+                            font.pixelSize: FiliTheme.sizeSmall
+                            color: FiliTheme.textSecondary
+                        }
+                    }
+                    // Two bars: the one of the kit keeps the offset of its animation once it has been indeterminate
+                    FiliProgressBar { visible: !progress.unknown; width: parent.width; value: up.fraction }
+                    FiliProgressBar { visible: progress.unknown; width: parent.width; indeterminate: true }
+                }
+                BandLine {
+                    visible: !up.installing && win.restartNeeded
+                    icon: "reset"
+                    text: Fili.tr("Restart the computer to finish the update.")
+                }
+                BandLine {
+                    visible: !up.installing && win.finishCommand !== ""
+                    icon: "terminal"
+                    text: Fili.tr("One command to run in a terminal finishes the update of Filigrane:")
+                    detail: win.finishCommand
+                    FiliButton {
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        iconName: copied.running ? "check" : "copy"
+                        label: copied.running ? Fili.tr("Copied") : Fili.tr("Copy Command")
+                        primary: true
+                        onClicked: { Fili.copyText(win.finishCommand); copied.restart(); }
+                    }
+                }
             }
-            FiliButton {
-                id: copyCommand
-                visible: win.finishCommand !== ""
-                anchors { right: parent.right; rightMargin: FiliTheme.margin; verticalCenter: parent.verticalCenter }
-                label: Fili.tr("Copy Command")
-                primary: true
-                onClicked: Fili.copyText(win.finishCommand)
-            }
+            Timer { id: copied; interval: 2000 }
         }
 
         // ---- The updates ----------------------------------------------------------------------------------------------
@@ -359,19 +455,29 @@ ApplicationWindow {
                 required property int index
                 readonly property string kind: modelData.kind
                 width: list.width
-                height: kind === "section" ? FiliTheme.sideRowHeight + FiliTheme.space4 : kind === "note" ? note.implicitHeight + FiliTheme.space2 : FiliTheme.rowHeight
+                height: kind === "section" ? FiliTheme.sideRowHeight + FiliTheme.space4 : kind === "note" ? note.implicitHeight + FiliTheme.space2 : FiliTheme.sideRowHeight
                 Accessible.role: kind === "item" ? Accessible.ListItem : Accessible.StaticText
-                Accessible.name: kind === "item" ? modelData.name + " " + modelData.version : kind === "section" ? modelData.title : modelData.text
+                Accessible.name: kind === "item" ? [modelData.label, modelData.version, modelData.state].join(" ") : kind === "section" ? modelData.title : modelData.text
 
                 Text {
+                    id: sectionTitle
                     visible: row.kind === "section"
-                    anchors { left: parent.left; leftMargin: FiliTheme.margin; right: parent.right; rightMargin: FiliTheme.margin; bottom: parent.bottom; bottomMargin: FiliTheme.space1 }
+                    anchors { left: parent.left; leftMargin: FiliTheme.margin; right: sectionSize.left; rightMargin: FiliTheme.space3; bottom: parent.bottom; bottomMargin: FiliTheme.space1 }
                     elide: Text.ElideRight
-                    text: row.kind === "section" ? row.modelData.title.toUpperCase() : ""
+                    text: row.kind !== "section" ? "" : row.modelData.title.toUpperCase() + (row.modelData.count > 0 ? "  " + row.modelData.count : "")
                     font.family: FiliTheme.font
                     font.pixelSize: FiliTheme.sizeLabel
                     font.weight: FiliTheme.weightAccent
                     font.letterSpacing: 1.4
+                    color: FiliTheme.muted
+                }
+                Text {
+                    id: sectionSize
+                    visible: row.kind === "section"
+                    anchors { right: parent.right; rightMargin: FiliTheme.margin; baseline: sectionTitle.baseline }
+                    text: row.kind === "section" ? row.modelData.download : ""
+                    font.family: FiliTheme.mono
+                    font.pixelSize: FiliTheme.sizeLabel
                     color: FiliTheme.muted
                 }
                 Text {
@@ -390,40 +496,66 @@ ApplicationWindow {
                     radius: FiliTheme.radiusControl
                     color: row.index === win.selected ? FiliTheme.selection : area.containsMouse ? FiliTheme.hoverFill : "transparent"
                 }
-                Row {
-                    visible: row.kind === "item"
-                    anchors { left: parent.left; leftMargin: FiliTheme.margin; right: parent.right; rightMargin: FiliTheme.margin; verticalCenter: parent.verticalCenter }
-                    spacing: FiliTheme.space3
-                    readonly property real free: width - sizeText.width - 2 * spacing
+                Item {
+                    id: cells
+                    readonly property var item: row.kind === "item" ? row.modelData : null
+                    readonly property bool commit: item !== null && item.commit
+                    // The versions start at the same place in every section
+                    readonly property real versionX: Math.round(width * 0.42)
+                    visible: item !== null
+                    anchors { fill: parent; leftMargin: FiliTheme.margin; rightMargin: FiliTheme.margin }
+                    Image {
+                        id: icon
+                        visible: cells.item !== null && cells.item.icon !== ""
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: visible ? 20 : 0
+                        height: 20
+                        sourceSize: Qt.size(40, 40)
+                        fillMode: Image.PreserveAspectFit
+                        smooth: true
+                        asynchronous: true
+                        source: visible ? cells.item.icon : ""
+                    }
                     Text {
+                        id: nameText
                         // A commit of Filigrane is a sentence: it takes the room, its hash needs little
-                        width: row.kind === "item" && row.modelData.source === "distribution" ? parent.free - versionText.width : parent.free * 0.45
+                        anchors { left: icon.right; leftMargin: icon.visible ? FiliTheme.space2 : 0; verticalCenter: parent.verticalCenter }
+                        width: (cells.commit ? parent.width - sizeText.width : cells.versionX) - x - FiliTheme.space3
                         elide: Text.ElideRight
                         textFormat: Text.PlainText
-                        text: row.kind === "item" ? row.modelData.name : ""
+                        text: cells.item ? cells.item.label : ""
                         font.family: FiliTheme.font
                         font.pixelSize: FiliTheme.size
                         color: FiliTheme.text
                     }
+                    // What it was, faint, then what it becomes; without the room for both, only the second
+                    Cell {
+                        id: fromText
+                        x: cells.versionX
+                        width: implicitWidth + toText.implicitWidth <= stateText.x - toText.anchors.rightMargin - cells.versionX ? implicitWidth : 0
+                        visible: width > 0
+                        text: !cells.item || cells.commit || cells.item.from === "" ? "" : cells.item.from + (cells.item.to !== "" ? " → " : "")
+                    }
+                    Cell {
+                        id: toText
+                        anchors { left: fromText.right; right: stateText.left; rightMargin: stateText.text !== "" ? FiliTheme.space3 : 0 }
+                        text: cells.item && !cells.commit ? cells.item.to : ""
+                        color: FiliTheme.text
+                    }
                     Text {
-                        id: versionText
-                        width: row.kind === "item" && row.modelData.source === "distribution" ? Math.min(implicitWidth, parent.free * 0.3) : parent.free * 0.55
-                        anchors.baseline: parent.children[0].baseline
-                        elide: Text.ElideMiddle
-                        textFormat: Text.PlainText
-                        text: row.kind === "item" ? row.modelData.version : ""
-                        font.family: FiliTheme.mono
+                        id: stateText
+                        anchors { right: sizeText.left; verticalCenter: parent.verticalCenter }
+                        text: cells.item ? cells.item.state : ""
+                        font.family: FiliTheme.font
                         font.pixelSize: FiliTheme.sizeSmall
                         color: FiliTheme.textSecondary
                     }
-                    Text {
+                    Cell {
                         id: sizeText
-                        width: 72
-                        anchors.baseline: parent.children[0].baseline
+                        anchors.right: parent.right
+                        width: 80
                         horizontalAlignment: Text.AlignRight
-                        text: row.kind === "item" ? row.modelData.download : ""
-                        font.family: FiliTheme.mono
-                        font.pixelSize: FiliTheme.sizeSmall
+                        text: !cells.item ? "" : cells.commit ? cells.item.to : cells.item.download
                         color: FiliTheme.muted
                     }
                 }
@@ -501,7 +633,6 @@ ApplicationWindow {
                 elide: Text.ElideRight
                 text: win.attending ? win.attentionText
                     : refused.running ? Fili.tr("Wait for the installation to finish before closing.")
-                    : up.installing ? win.progressText()
                     : up.problem !== "" ? up.problem
                     : up.checking ? Fili.tr("Checking for updates…")
                     : win.lastUpdate()
@@ -510,16 +641,11 @@ ApplicationWindow {
                 font.weight: win.attending || up.problem !== "" ? FiliTheme.weightAccent : Font.Normal
                 color: win.attending ? win.onAccent : up.problem !== "" && !up.installing ? FiliTheme.danger : FiliTheme.textSecondary
             }
-            // Two bars: the one of the kit keeps the offset of its animation once it has been indeterminate
-            Item {
+            FiliProgressBar {
                 id: progressBar
-                readonly property bool unknown: up.checking || up.phase === "" || up.phase === "other"
-                visible: (up.installing || up.checking) && !win.attending
-                width: known.implicitWidth
-                height: known.implicitHeight
+                visible: up.checking && !up.installing && !win.attending
                 anchors { right: detailsButton.left; rightMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
-                FiliProgressBar { id: known; visible: !progressBar.unknown; value: up.fraction }
-                FiliProgressBar { visible: progressBar.unknown; indeterminate: true }
+                indeterminate: true
             }
             FiliButton {
                 id: detailsButton
