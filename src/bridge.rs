@@ -66,6 +66,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "aboutRows"]
         fn about_rows(self: &Fili) -> QString;
+        // The application a package brings, {"name", "icon": a URL or null}, "null" for a library, the kernel…
+        #[qinvokable]
+        #[cxx_name = "packageApp"]
+        fn package_app(self: &Fili, package: &QString) -> QString;
         #[qinvokable]
         #[cxx_name = "copyText"]
         fn copy_text(self: &Fili, text: &QString);
@@ -344,6 +348,12 @@ impl qobject::Fili {
             [i18n::tr("Packages from"), "xbps"],
         ]);
         QString::from(&rows.to_string())
+    }
+
+    pub fn package_app(&self, package: &QString) -> QString {
+        let app = crate::desktop::app(std::path::Path::new("/usr/share"), &package.to_string(), &i18n::lang());
+        let json = app.map(|a| serde_json::json!({ "name": a.name, "icon": a.icon.map(|i| format!("file://{}", i.display())) }));
+        QString::from(&json.unwrap_or_default().to_string())
     }
 
     pub fn logs(&self, since: i32) -> QString {

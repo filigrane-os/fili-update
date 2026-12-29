@@ -73,6 +73,18 @@ sleep_for=0; while ! ran fili-incident && [ $sleep_for -lt 50 ]; do sleep_for=$(
 check "a failure is explained and recorded" '[ $rc = 1 ] && echo "$out" | grep -q "disk is full" && ran "fili-incident notify"'
 FILI_UPDATE_HELPER="$T/absent" run "$BIN" apply --yes
 check "a missing helper is said as such" '[ $rc = 1 ] && echo "$out" | grep -q "is not installed"'
+# The clone of Filigrane: what is left to run depends on what the pull brought (src/finish.rs)
+origin() { git -c user.name=t -c user.email=t@example.org -c commit.gpgsign=false -C "$T/origin" "$@"; }
+publish() { mkdir -p "$(dirname "$T/origin/$1")"; echo "$1" >> "$T/origin/$1"; origin add . && origin commit -qm "$1"; }
+mkdir -p "$T/origin"; origin init -q; publish README.md
+git clone -q "$T/origin" "$T/clone"
+publish docs/bar.md
+FILIGRANE_DIR="$T/clone" run "$BIN" apply --yes
+check "a pull of documentation leaves nothing to run" '[ $rc = 0 ] && [ -e "$T/clone/docs/bar.md" ] && echo "$out" | grep -qx "Filigrane updated" && ! echo "$out" | grep -q "To finish"'
+publish dotfiles/config/quickshell/shell.qml
+FILIGRANE_DIR="$T/clone" run "$BIN" apply --yes
+check "a change of the shell only runs its part" '[ $rc = 0 ] && echo "$out" | grep -qx "Filigrane fetched. To finish, run: $T/clone/bootstrap.sh --fili-shell"'
+
 # Channels (docs/channels.md): the helper writes or removes the repository file, fili-update reads it
 echo "test https://example.org/repo-test" > "$T/channels.conf"
 run "$HELPER" channel test
