@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - After an update of Filigrane, `bootstrap.sh` is only asked for when the changes need it, with the option that covers
   them (`--fili-shell`, `--dotfiles-only`, `--apps`): nothing to run for documentation, tests, or the new version of an
