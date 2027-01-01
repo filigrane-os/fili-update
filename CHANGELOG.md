@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1
+
+- Menus: one taller than the window scrolls, a submenu without room beside its menu takes its place with a row to go back,
+  and the arrow keys skip separators and unavailable entries in submenus too (fili-ui kit v0.46.0).
+
 ## 0.5.0
 
 - After an update of Filigrane, `bootstrap.sh` is only asked for when the changes need it, with the option that covers
